@@ -126,6 +126,9 @@
     return codeOf(err) === 'SCHOOL_NOT_FOUND' || (statusOf(err) === 404 && codeOf(err) !== 'SCHOOL_ADMINISTRATOR_NOT_FOUND');
   }
 
+  var INELIGIBLE = 'SCHOOL_ADMINISTRATOR_INELIGIBLE';
+  var INELIGIBLE_TEXT = 'This account can\u2019t be a school administrator. Choose an active coach account for someone 18 or older.';
+
   function newRequestId() {
     var c = global.crypto;
     if (c && typeof c.randomUUID === 'function') return c.randomUUID();
@@ -879,6 +882,14 @@
               finder.focus();
               return;
             }
+            // Before failure(): this 403 is about the account, not the operator's session.
+            if (codeOf(err) === INELIGIBLE) {
+              api.busy(false);
+              finder.reset(false);
+              api.alert(INELIGIBLE_TEXT);
+              finder.focus();
+              return;
+            }
             failure(err, api, version, 'We could not confirm whether the administrator was added.');
           });
         }
@@ -1298,6 +1309,15 @@
         // A refusal of a replay cannot tell us whether the original request succeeded.
         if (pendingCreate) {
           showBanner(unsureCard('A school may already exist from the first try. Retry the original request or check the list.'));
+          return;
+        }
+        // Before isRefused(): this 403 is about the account, not the operator's session.
+        if (c === INELIGIBLE) {
+          requestId = newRequestId();
+          finder.reset(false);
+          finderProblem.hidden = false;
+          finderProblem.textContent = INELIGIBLE_TEXT;
+          finder.focus();
           return;
         }
         if (isRefused(err)) { showBanner(refusedCard()); return; }

@@ -409,6 +409,26 @@ test('An invalid administrator lookup shows the account guidance and leaves assi
   assert.equal(buttonNamed(box, 'Make administrator').disabled, true);
 });
 
+const INELIGIBLE_LINE = 'This account can\u2019t be a school administrator. Choose an active coach account for someone 18 or older.';
+
+test('An administrator the server calls ineligible shows that line in the dialog, not the session refusal', async () => {
+  const view = await boot({
+    search: SEARCH_DRAFT,
+    answer: (endpoint, o) => {
+      if (endpoint === '/api/ops/users/lookup') return lookupMatches;
+      if (o.method === 'PUT') throw apiError(403, 'SCHOOL_ADMINISTRATOR_INELIGIBLE');
+      return undefined;
+    },
+  });
+  await chooseAdministrator(view);
+  const box = dialogOf(view);
+  assert.ok(box, 'the dialog closed, so the operator cannot choose another account');
+  assert.ok(allText(box).includes(INELIGIBLE_LINE), 'the ineligible line is missing from the dialog');
+  assert.doesNotMatch(allText(view.content) + allText(box), /Your session cannot change schools/);
+  assert.equal(writes(view).length, 1);
+  assert.equal(buttonNamed(box, 'Make administrator').disabled, true, 'the refused account is still chosen');
+});
+
 /* ------------------------------------------------------------------- create */
 
 async function fillAndSubmit(view) {
@@ -471,6 +491,21 @@ test('A refusal that created nothing makes the next try a new request', async ()
   assert.equal(posts.length, 2);
   assert.notEqual(posts[0].body.requestId, posts[1].body.requestId,
     'a corrected retry reused the request id the server already saw');
+});
+
+test('An ineligible administrator on create shows that line, not the session refusal, and the next try is a new request', async () => {
+  const view = await bootForm([apiError(403, 'SCHOOL_ADMINISTRATOR_INELIGIBLE'), null]);
+  await findAccount(view);
+  await fillAndSubmit(view);
+  const text = allText(view.content);
+  assert.ok(text.includes(INELIGIBLE_LINE), 'the ineligible line is missing from the form');
+  assert.doesNotMatch(text, /Your session cannot change schools/);
+  assert.doesNotMatch(text, /A school may already exist/);
+  assert.ok(buttonNamed(view.content, 'Create school'), 'the form is not ready for another account');
+  await findAccount(view);
+  await fillAndSubmit(view);
+  const [first, second] = writes(view);
+  assert.notEqual(first.body.requestId, second.body.requestId, 'a different administrator reused the refused request id');
 });
 
 const contrastRefusal = () => apiError(422, 'SCHOOL_CONTRAST_FAILED', {
