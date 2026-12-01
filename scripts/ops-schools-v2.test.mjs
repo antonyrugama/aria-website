@@ -409,6 +409,26 @@ test('An invalid administrator lookup shows the account guidance and leaves assi
   assert.equal(buttonNamed(box, 'Make administrator').disabled, true);
 });
 
+const INELIGIBLE_LINE = 'This account can\u2019t be a school administrator. Choose an active coach account for someone 18 or older.';
+
+test('An administrator the server calls ineligible shows that line in the dialog, not the session refusal', async () => {
+  const view = await boot({
+    search: SEARCH_DRAFT,
+    answer: (endpoint, o) => {
+      if (endpoint === '/api/ops/users/lookup') return lookupMatches;
+      if (o.method === 'PUT') throw apiError(403, 'SCHOOL_ADMINISTRATOR_INELIGIBLE');
+      return undefined;
+    },
+  });
+  await chooseAdministrator(view);
+  const box = dialogOf(view);
+  assert.ok(box, 'the dialog closed, so the operator cannot choose another account');
+  assert.ok(allText(box).includes(INELIGIBLE_LINE), 'the ineligible line is missing from the dialog');
+  assert.doesNotMatch(allText(view.content) + allText(box), /Your session cannot change schools/);
+  assert.equal(writes(view).length, 1);
+  assert.equal(buttonNamed(box, 'Make administrator').disabled, true, 'the refused account is still chosen');
+});
+
 /* ------------------------------------------------------------------- create */
 
 async function fillAndSubmit(view) {
@@ -425,12 +445,12 @@ async function fillAndSubmit(view) {
   await settle();
 }
 
-async function bootForm(failures) {
+async function bootForm(failures, hold = {}) {
   let n = 0;
   return boot({
     search: '?new=1',
     answer: (endpoint, o) => {
-      if (endpoint === '/api/ops/users/lookup') return { data: { matches: [PICKED], recorded: true } };
+      if (endpoint === '/api/ops/users/lookup') return hold.lookup || { data: { matches: [PICKED], recorded: true } };
       if (endpoint === '/api/ops/schools' && o.method === 'POST') {
         const f = failures[Math.min(n, failures.length - 1)];
         n += 1;
@@ -471,6 +491,52 @@ test('A refusal that created nothing makes the next try a new request', async ()
   assert.equal(posts.length, 2);
   assert.notEqual(posts[0].body.requestId, posts[1].body.requestId,
     'a corrected retry reused the request id the server already saw');
+});
+
+test('An ineligible administrator on create shows that line, not the session refusal, and the next try is a new request', async () => {
+  const hold = {};
+  const view = await bootForm([apiError(403, 'SCHOOL_ADMINISTRATOR_INELIGIBLE'), null], hold);
+  await findAccount(view);
+  await fillAndSubmit(view);
+  const text = allText(view.content);
+  assert.doesNotMatch(text, /Your session cannot change schools/);
+  assert.doesNotMatch(text, /A school may already exist/);
+  /* Focus lands on the account input, so the refusal has to be on screen and
+     be what that input is described by: allText also counts hidden nodes. */
+  const input = view.doc.activeElement;
+  assert.equal(input && input.getAttribute('id'), 'schFindAccount1', 'focus did not return to the account input');
+  const described = view.doc.getElementById(input.getAttribute('aria-describedby'));
+  assert.ok(described, 'the account input is not described by the refusal');
+  assert.equal(input.getAttribute('aria-invalid'), 'true', 'the account input is not marked invalid');
+  assert.equal(allText(described), INELIGIBLE_LINE, 'the input is described by something other than the ineligible line');
+  for (let n = described; n && n !== view.root; n = n.parentNode) {
+    assert.ok(!n.hidden, 'the ineligible line is on the page but hidden, so staff and screen readers get no reason');
+  }
+  assert.ok(buttonNamed(view.content, 'Create school'), 'the form is not ready for another account');
+  /* Typing a different account must clear the refusal at once, while the
+     next lookup is still pending, not when that lookup comes back. */
+  let release;
+  hold.lookup = new Promise((resolve) => { release = resolve; });
+  input.value = 'usr-739';
+  input.dispatch('input');
+  await settle();
+  /* Typing alone clears it: checked before Find account is pressed. */
+  assert.equal(input.getAttribute('aria-describedby'), null, 'the refusal still describes the input after typing, before Find account');
+  assert.equal(input.getAttribute('aria-invalid'), null, 'the input is still marked invalid after typing, before Find account');
+  assert.ok(described.hidden && allText(described) === '', 'the old refusal is still visible after typing, before Find account');
+  view.doc.getElementById('schFindReason1').value = 'Setting up this school';
+  buttonNamed(view.content, 'Find account').dispatch('click');
+  await settle();
+  assert.equal(view.calls.filter((c) => c.endpoint === '/api/ops/users/lookup').length, 2, 'the second lookup was not sent');
+  assert.equal(input.getAttribute('aria-describedby'), null, 'the refusal still describes the input while the next lookup is pending');
+  assert.equal(input.getAttribute('aria-invalid'), null, 'the input is still marked invalid while the next lookup is pending');
+  assert.ok(described.hidden && allText(described) === '', 'the old refusal is still visible while the next lookup is pending');
+  release({ data: { matches: [PICKED], recorded: true } });
+  await settle();
+  assert.equal(input.getAttribute('aria-describedby'), null, 'the refusal still describes the input after the operator moved on');
+  await fillAndSubmit(view);
+  const [first, second] = writes(view);
+  assert.notEqual(first.body.requestId, second.body.requestId, 'a different administrator reused the refused request id');
 });
 
 const contrastRefusal = () => apiError(422, 'SCHOOL_CONTRAST_FAILED', {

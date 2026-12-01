@@ -126,6 +126,9 @@
     return codeOf(err) === 'SCHOOL_NOT_FOUND' || (statusOf(err) === 404 && codeOf(err) !== 'SCHOOL_ADMINISTRATOR_NOT_FOUND');
   }
 
+  var INELIGIBLE = 'SCHOOL_ADMINISTRATOR_INELIGIBLE';
+  var INELIGIBLE_TEXT = 'This account can\u2019t be a school administrator. Choose an active coach account for someone 18 or older.';
+
   function newRequestId() {
     var c = global.crypto;
     if (c && typeof c.randomUUID === 'function') return c.randomUUID();
@@ -879,6 +882,14 @@
               finder.focus();
               return;
             }
+            // Before failure(): this 403 is about the account, not the operator's session.
+            if (codeOf(err) === INELIGIBLE) {
+              api.busy(false);
+              finder.reset(false);
+              api.alert(INELIGIBLE_TEXT);
+              finder.focus();
+              return;
+            }
             failure(err, api, version, 'We could not confirm whether the administrator was added.');
           });
         }
@@ -1128,13 +1139,28 @@
     rows.primary = colourField('schPrimary', 'Main colour', DEFAULT_PRIMARY);
     rows.secondary = colourField('schSecondary', 'Second colour', DEFAULT_SECONDARY);
 
-    var finderProblem = h('div', { className: 'f-err full' });
+    var finderProblem = h('div', { className: 'f-err full', id: 'schFinderErr' });
     finderProblem.hidden = true;
     var finder = accountFinder({
       className: 'sch-finder full', inputClass: 'f-input', labelClass: 'f-label', hintClass: 'f-hint',
       statusClass: 'f-hint', fieldsClass: 'form-grid', accountLabel: 'Administrator account',
-      onChange: function (c) { picked = c; if (c) { finderProblem.hidden = true; } }
+      onChange: function (c) { picked = c; if (c) finderError(null); }
     });
+    var finderInput = finder.node.querySelector('input');
+    finderInput.addEventListener('input', function () { finderError(null); });
+
+    // Same pairing field() uses, so the focused account input reads its error aloud.
+    function finderError(message) {
+      finderProblem.hidden = !message;
+      finderProblem.textContent = message || '';
+      if (message) {
+        finderInput.setAttribute('aria-invalid', 'true');
+        finderInput.setAttribute('aria-describedby', 'schFinderErr');
+      } else {
+        finderInput.removeAttribute('aria-invalid');
+        finderInput.removeAttribute('aria-describedby');
+      }
+    }
 
     var form = h('form', { novalidate: 'novalidate' });
     var grid = h('div', { className: 'form-grid' });
@@ -1239,9 +1265,8 @@
       if (!primary) bad(rows.primary, 'Use a colour like #2F6AD0.'); else rows.primary.problem(null);
       if (!secondary) bad(rows.secondary, 'Use a colour like #D7263D.'); else rows.secondary.problem(null);
       if (!picked || !picked.userId) {
-        finderProblem.hidden = false;
-        finderProblem.textContent = 'Find the account and choose it. A school needs an administrator.';
-        if (!first) first = finder.node.querySelector('input');
+        finderError('Find the account and choose it. A school needs an administrator.');
+        if (!first) first = finderInput;
       }
       if (first) { first.focus(); return null; }
       return {
@@ -1300,6 +1325,14 @@
           showBanner(unsureCard('A school may already exist from the first try. Retry the original request or check the list.'));
           return;
         }
+        // Before isRefused(): this 403 is about the account, not the operator's session.
+        if (c === INELIGIBLE) {
+          requestId = newRequestId();
+          finder.reset(false);
+          finderError(INELIGIBLE_TEXT);
+          finder.focus();
+          return;
+        }
         if (isRefused(err)) { showBanner(refusedCard()); return; }
         requestId = newRequestId();
         if (c === 'SCHOOL_CONTRAST_FAILED') {
@@ -1325,8 +1358,7 @@
         }
         if (c === 'SCHOOL_ADMINISTRATOR_NOT_FOUND') {
           finder.reset(false);
-          finderProblem.hidden = false;
-          finderProblem.textContent = 'That account no longer exists. Nobody was set as administrator. Find the account again.';
+          finderError('That account no longer exists. Nobody was set as administrator. Find the account again.');
           finder.focus();
           return;
         }
