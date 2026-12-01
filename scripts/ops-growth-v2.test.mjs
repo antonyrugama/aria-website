@@ -417,7 +417,7 @@ test('Growth has no filter bar and Usage detail has all three, and both live und
     assert.ok(!growth[filter], 'Growth declared a ' + filter + ' control');
     assert.ok(usage[filter], 'Usage detail lost its ' + filter + ' control');
   }
-  assert.deepEqual(Array.from(reg.panesOf('growth')), ['analytics', 'releases', 'usage']);
+  assert.deepEqual(Array.from(reg.panesOf('growth')), ['analytics', 'releases', 'usage', 'schools']);
   assert.equal(usage.file, 'usage.html');
   assert.equal(growth.file, 'analytics.html');
 });

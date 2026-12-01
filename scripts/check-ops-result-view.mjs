@@ -214,6 +214,7 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { SCHOOL_ROWS, SCHOOLS_LIST } from './ops-api-stub.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REGISTRY = 'ops/assets/pane-registry.js';
@@ -885,6 +886,8 @@ function stub(pathname, body, query) {
     return { data: query && query.get('range') === '7d' ? USAGE_WEEK : USAGE };
   }
   if (pathname.startsWith('/api/ops/releases')) return { data: RELEASES };
+  /* The schools router answers the bare payload, with no { data } wrapper. */
+  if (pathname === '/api/ops/schools') return SCHOOLS_LIST;
   if (pathname.startsWith('/api/ops/seval/admin/reviews/items/')) {
     return { data: {
       ...REVIEW_ITEM,
@@ -1060,6 +1063,9 @@ const RESULT_PROOF = {
   /* Nothing here is on the page until a lookup has answered AND a match has
      been picked: the masked address comes off the account record the pick
      requested, and "Access history" is the card the account column ends with. */
+  /* The pane has no result view of its own: the list is what it draws. Its
+     count line and first school's name are absent from every other state. */
+  schools: [`Showing ${SCHOOL_ROWS.length} schools`, SCHOOL_ROWS[0].school.name],
   users: ['Access history', 'Selected', DETAIL.summary.fields[1].maskedValue],
   settings: [ADMINS[0].email, AUDIT[0].reason, INTEGRATIONS.integrations[0].label]
 };
@@ -1150,6 +1156,9 @@ const EXPECTED_PAIRS = {
      control's aria-pressed against the other row's control. */
   users: 2,
   review: 0,
+  /* The list draws no pair of states that differ in one attribute: a row is a
+     link, and the page has no selected row or toggle. */
+  schools: 0,
   settings: 0
 };
 

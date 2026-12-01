@@ -1224,6 +1224,41 @@ const RUN_REVEAL = {
   },
 };
 
+/* The schools router answers the bare payload, with no { data } wrapper, so
+   the two shapes below are returned as they are. Every name is invented. */
+const SCHOOL_CAPABILITIES = [
+  'viewInstitution', 'manageInstitution', 'manageInstitutionOrganizations',
+  'manageInstitutionLocations', 'viewInstitutionReports', 'messageInstitution',
+  'approveEducation'
+];
+const schoolRow = (id, name, displayName, city, primary, secondary, version, published) => ({
+  school: {
+    id, name, displayName, city, crestUrl: null, logoPalette: null,
+    colors: { primary, secondary },
+    welcome: { en: `Welcome to ${displayName} Athletics`, es: '', pt: '' },
+    version
+  },
+  published
+});
+const SCHOOL_ROWS = [
+  schoolRow(42, 'Colegio Monteverde', 'Monteverde', 'San José', '#2F6AD0', '#D7263D', 7, true),
+  schoolRow(43, 'Escuela Bilingüe Arenal', 'Arenal Bilingüe', 'La Fortuna', '#1F7A4D', '#D7263D', 3, false),
+  schoolRow(44, 'Liceo del Valle', 'Liceo del Valle', 'Cartago', '#8E1F3A', '#2F6AD0', 12, true),
+  schoolRow(45, 'Northfield Academy', 'Northfield', 'Austin', '#1E3A8A', '#D7263D', 1, false),
+  schoolRow(46, 'Preparatoria Sierra Alta', 'Sierra Alta', 'Monterrey', '#0F766E', '#D7263D', 5, false)
+];
+const SCHOOLS_LIST = { schools: SCHOOL_ROWS, nextOffset: null };
+const schoolDetail = (id) => {
+  const row = SCHOOL_ROWS.find((r) => r.school.id === id);
+  if (!row) return null;
+  return {
+    school: row.school,
+    contract: { contracted: row.published, contractedStudentCount: null, activeCoveredStudents: null },
+    published: row.published,
+    administrators: [{ userId: 2291, capabilities: SCHOOL_CAPABILITIES }]
+  };
+};
+
 /* ------------------------------------------------- proof the pane drew itself */
 
 /* One thing per pane that only that pane's LOADED state puts on the page.
@@ -1296,6 +1331,9 @@ const PROOF = {
   review: [REVIEW_ITEM.rubric.statement],
   releases: [RELEASES.sources[0].label, RELEASES.sources[1].label],
   users: ['Nothing looked up yet'],
+  /* The list's own count line and the first school's name, neither of which
+     the empty, no-match or read-failed card prints. */
+  schools: [`Showing ${SCHOOL_ROWS.length} schools`, SCHOOL_ROWS[0].school.name],
   settings: [
     ADMINS[0].email,
     AUDIT[0].reason,
@@ -1469,11 +1507,17 @@ function stub(pathname, search, options = {}) {
     }
     return { data: scene.detail || USER_DETAIL };
   }
+  if (pathname === '/api/ops/schools') return SCHOOLS_LIST;
+  const schoolMatch = /^\/api\/ops\/schools\/(\d+)$/.exec(pathname);
+  if (schoolMatch) {
+    const detail = schoolDetail(Number(schoolMatch[1]));
+    return detail || { __status: 404, body: { error: { code: 'SCHOOL_NOT_FOUND' } } };
+  }
   return { data: {} };
 }
 
 export {
   NOW, ago, ahead, MINUTE, HOUR, DAY, utcDay,
-  ADMIN, SESSION, NARROW_BADGE, RULES, JOBS, SUMMARY, RELEASES,
+  ADMIN, SESSION, NARROW_BADGE, RULES, JOBS, SUMMARY, RELEASES, SCHOOL_ROWS, SCHOOLS_LIST, schoolDetail,
     ADMINS, SESSIONS, SESSION_SETTINGS, AUDIT, USER_LOOKUP, USER_DETAIL, USER_LOOKUP_MANY, USER_LOOKUP_NONE, USER_DETAIL_PARTIAL, USER_REF, INTEGRATIONS, RETENTION, COST_CATEGORIES, COSTS, COSTS_NOT_PUBLISHED, PROBLEM, PROBLEM_CALM, RUNS, RUNS_DAY, RULES_HEALTH, JOBS_HEALTH, RUNS_HEALTH, REVIEW_QUEUE, USAGE, USAGE_WEEK, USAGE_READY, USAGE_WEEK_READY, GROWTH, growthAnswer, RUN_REVEAL, REVIEW_ITEM, PROOF, MODERATION_REPORTS, HOSTILE_MODERATION_TEXT, stub
 };

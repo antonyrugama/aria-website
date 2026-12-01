@@ -262,6 +262,12 @@
          this bar grows date controls to fill it. */
       wave: 'W3', scope: true, range: ['7d', '14d', '30d', '90d'], rangeDefault: '30d', env: true
     },
+    schools: {
+      file: 'schools.html', icon: 'users', label: 'Schools', group: 'Apps and people',
+      destination: 'growth',
+      question: 'Which schools are live in the app, and who runs each one?',
+      wave: 'W4', scope: false, range: false, env: false
+    },
     users: {
       file: 'users.html', icon: 'users', label: 'Look up a user', group: 'Apps and people',
       destination: null, datedHead: true,

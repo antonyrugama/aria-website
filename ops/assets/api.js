@@ -50,6 +50,7 @@
     this.requiredRoles = extra && extra.requiredRoles;
     this.maxAgeSeconds = extra && extra.maxAgeSeconds;
     this.details = extra && extra.details;
+    this.failures = extra && extra.failures;
   }
   OpsApiError.prototype = Object.create(Error.prototype);
   OpsApiError.prototype.constructor = OpsApiError;
@@ -71,6 +72,9 @@
           return entry && typeof entry.path === 'string' && typeof entry.reason === 'string';
         }).map(function (entry) {
           return { path: entry.path.slice(0, 500), reason: entry.reason.slice(0, 500) };
+        }) : undefined,
+        failures: Array.isArray(e.failures) ? e.failures.slice(0, 20).filter(function (entry) {
+          return entry && typeof entry === 'object';
         }) : undefined
       });
     }

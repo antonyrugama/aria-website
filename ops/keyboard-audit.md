@@ -13,18 +13,18 @@ colour. This is traversal.
 
 | | |
 |---|---|
-| Panes walked | 14, at desktop 1440×900 and 375px 375×812 — **28 walks** |
-| Tab stops recorded | 623 |
-| Interactive controls found | 571 |
+| Panes walked | 15, at desktop 1440×900 and 375px 375×812 — **30 walks** |
+| Tab stops recorded | 671 |
+| Interactive controls found | 617 |
 | Controls never reached by Tab | **0** |
 | Focus traps | **0** |
-| Walks whose Shift+Tab exactly retraces Tab | 28/28, **567 stops retraced** over 585 Shift+Tab presses |
+| Walks whose Shift+Tab exactly retraces Tab | 30/30, **611 stops retraced** over 629 Shift+Tab presses |
 | Walks that made no Shift+Tab press at all (scored neither way) | **0** |
-| Walks where the retrace's forward leg landed where the first walk said it would | 28/28 |
+| Walks where the retrace's forward leg landed where the first walk said it would | 30/30 |
 | Stops that jump backwards in reading order | **0** |
-| Walks where the skip link is the first stop | 28/28 |
-| Walks where it lands on `main#content` | 28/28 |
-| Walks where focus survives the theme re-render | 28/28 |
+| Walks where the skip link is the first stop | 30/30 |
+| Walks where it lands on `main#content` | 30/30 |
+| Walks where focus survives the theme re-render | 30/30 |
 | Community safety populated/decided probes | 2, 6 reports checked as literal text; 29 post-decision controls reached through the final control; focus returned to enabled Refresh |
 | `aria-label` attributes missing their visible text (WCAG 2.5.3) | 0 |
 | Duplicate `id` attributes | 0 |
@@ -38,13 +38,13 @@ _None._
 
 ## What is clean, and how that is known
 
-- **No focus traps.** 28 walks, 623 stops, 0 traps. A control is called a trap only after **12** consecutive Tab presses leave `document.activeElement` unchanged — twice the widest composite input Chrome ships, which is the 6-field `datetime-local`.
-- **Nothing unreachable.** 571 enabled, visible, interactive controls; 0 were not reached by Tab.
-- **24 stops landed on something this tool does not call interactive**, and 5 of 28 walks ended by wrapping back to their first stop (23 ran out of document instead, and 0 hit the press limit). The terminal stop is timing-dependent in Chrome; the first two endings are both complete walks and neither is a defect. The third is a truncated one, and a full sweep refuses rather than reporting over it.
-- **Tab order is reading order** on all 28 walks: 0 stops out of DOM order, where a stop is out of order if its element precedes the previous stop's element in document order.
-- **Shift+Tab is the exact inverse of Tab** on 28 of 28 walks, over the WHOLE walk rather than a prefix of it: 567 stops retraced against 623 forward stops, which took 585 presses because a composite input consumes several. 0 walks made no press and are counted on neither side.
-- **The skip link works.** It is the first stop on 28/28 walks and Enter lands focus on `main#content` on 28/28.
-- **Focus survives a re-render** on 28/28 walks: the theme toggle rebuilds the pane and focus stays on the button that did it.
+- **No focus traps.** 30 walks, 671 stops, 0 traps. A control is called a trap only after **12** consecutive Tab presses leave `document.activeElement` unchanged — twice the widest composite input Chrome ships, which is the 6-field `datetime-local`.
+- **Nothing unreachable.** 617 enabled, visible, interactive controls; 0 were not reached by Tab.
+- **24 stops landed on something this tool does not call interactive.** **30 of 30 walks completed.** Wrapping to the first stop and leaving the document are both successful endings. Chrome timing determines the split, so it is printed only in run diagnostics. A full sweep refuses to report if any walk hits the press limit.
+- **Tab order is reading order** on all 30 walks: 0 stops out of DOM order, where a stop is out of order if its element precedes the previous stop's element in document order.
+- **Shift+Tab is the exact inverse of Tab** on 30 of 30 walks, over the WHOLE walk rather than a prefix of it: 611 stops retraced against 671 forward stops, which took 629 presses because a composite input consumes several. 0 walks made no press and are counted on neither side.
+- **The skip link works.** It is the first stop on 30/30 walks and Enter lands focus on `main#content` on 30/30.
+- **Focus survives a re-render** on 30/30 walks: the theme toggle rebuilds the pane and focus stays on the button that did it.
 - **No duplicate ids** (0), and **no `aria-label` that drops its visible text** (0). That is the attribute, not the computed accessible name — see NOT COVERED.
 
 ### The modal dialog
@@ -91,9 +91,8 @@ it has controls is a coincidence, not a trap.
   widget is untested. If one is added this tool will report its single stop and say nothing
   about whether the arrows work.
 - **The rail drawer.** `ops/assets/operate.js` builds a drawer as well as the confirmation
-  dialog, but nothing in the 14 panes opens one, so it is unmeasured. The
-  2 dialogs in the table above are the only overlays reachable from the
-  keyboard in this dashboard.
+  dialog, but the walk does not open it. The 2 dialogs in the table above
+  are the only overlays this audit opens.
 - **Browsers other than the one that ran.** Everything above is Chrome. No current finding
   depends on Chrome's scroll-container focus exception.
 - **Non-Tab keys.** Enter is pressed on the skip link, the theme toggle, dialog openers,
