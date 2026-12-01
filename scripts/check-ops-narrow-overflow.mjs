@@ -168,6 +168,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { SCHOOL_ROWS, SCHOOLS_LIST } from './ops-api-stub.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REGISTRY = 'ops/assets/pane-registry.js';
@@ -762,6 +763,9 @@ const PROOF = {
   evals: ['Check a dataset declaration', 'Quarantine evidence'],
   review: [REVIEW_ITEM.rubric.statement],
   releases: [RELEASES.sources[0].label, RELEASES.sources[1].label],
+  /* The list's count line and the first school's name, neither of which the
+     empty, no-match or read-failed card prints. */
+  schools: [`Showing ${SCHOOL_ROWS.length} schools`, SCHOOL_ROWS[0].school.name],
   users: ['Nothing looked up yet'],
   settings: [ADMINS[0].email, AUDIT[0].reason, INTEGRATIONS.integrations[0].label]
 };
@@ -823,6 +827,8 @@ function stub(pathname, query) {
     return { data: query && query.get('range') === '7d' ? USAGE_WEEK : USAGE_MONTH };
   }
   if (pathname.startsWith('/api/ops/releases')) return { data: RELEASES };
+  /* The schools router answers the bare payload, with no { data } wrapper. */
+  if (pathname === '/api/ops/schools') return SCHOOLS_LIST;
   if (pathname.startsWith('/api/ops/seval/admin/reviews/items/')) {
     return { data: {
       ...REVIEW_ITEM,

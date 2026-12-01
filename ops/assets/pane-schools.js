@@ -527,7 +527,7 @@
       h('div', { className: 'field' }, [icon('search'), input]),
       h('div', { className: 'spacer' })
     ]);
-    if (write) tools.appendChild(h('a', { className: 'btn btn-primary sch-new', href: LIST_HREF + '?new=1', text: 'New school' }));
+    if (write) tools.appendChild(h('a', { id: 'schools-new', className: 'btn btn-primary', href: LIST_HREF + '?new=1', text: 'New school' }));
     content.appendChild(tools);
     var region = S.region(content);
 
@@ -571,7 +571,7 @@
     }
 
     function explainer() {
-      return h('div', { className: 'note sch-note' }, [icon('info'), h('div', {}, [
+      return h('div', { id: 'schools-note', className: 'note' }, [icon('info'), h('div', {}, [
         h('b', { text: 'Published' }),
         document.createTextNode(' means a staff member confirmed the school has a signed agreement with Stadiora and put it in the public school list. Families only see published schools.')
       ])]);

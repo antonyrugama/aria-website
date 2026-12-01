@@ -1205,7 +1205,7 @@
       },
       {
         id: 'schools-published', kind: 'section', title: 'What Published means',
-        anchor: { selector: '.sch-note' },
+        anchor: { selector: '#schools-note' },
         body: 'A staff member confirmed the school has a signed agreement with Stadiora and put ' +
           'it in the public school list. Families only see published schools. Aria does not ' +
           'check contract or billing terms, so this confirmation is a person\'s word.',
@@ -1213,7 +1213,7 @@
       },
       {
         id: 'schools-new', kind: 'action', title: 'Create a school',
-        anchor: { selector: '.sch-new' },
+        anchor: { selector: '#schools-new' },
         roles: ['owner', 'operator'],
         action: {
           does: 'Opens the form that creates a school that is not published, with an ' +

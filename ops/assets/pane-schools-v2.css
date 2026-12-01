@@ -199,6 +199,8 @@ label.match { cursor: pointer; }
 .alert-card .alert-text .code { font-size: 12px; }
 .alert-card.ok > svg { color: var(--emerald-ink); }
 .sch-stack, .sch-gap { display: flex; flex-direction: column; gap: 14px; }
+/* An empty banner slot would still add a row gap to the page stack. */
+.sch-gap:empty { display: none; }
 .sch-body { padding: 8px 0 0; }
 .sch-finder { display: flex; flex-direction: column; gap: 12px; }
 .f-link {
