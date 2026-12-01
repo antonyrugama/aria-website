@@ -2219,7 +2219,9 @@ What the pane does that the mock could only draw:
   sign-in) is about the account, not the operator's session, so Add administrator and New school
   both read it before the generic `403` branch. Each shows "This account can't be a school
   administrator. Choose an active coach account for someone 18 or older." beside the account
-  finder and clears the chosen account. Nothing was created or granted, so a create after that is a
+  finder and clears the chosen account. On New school the line is tied to the account input
+  (`aria-describedby`, `aria-invalid`) before focus returns to it, the way every other field error
+  is, so a screen reader reads it on arrival; typing or choosing an account clears it. Nothing was created or granted, so a create after that is a
   new request; the uncertain-create replay rule above is unchanged.
 - **Crests are fetched, not linked.** The logo route needs the staff token, so an `<img src>`
   cannot reach it. The pane reads it as a blob (png, jpeg or webp, at most 2 MB, four at a time),

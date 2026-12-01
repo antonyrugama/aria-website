@@ -498,11 +498,22 @@ test('An ineligible administrator on create shows that line, not the session ref
   await findAccount(view);
   await fillAndSubmit(view);
   const text = allText(view.content);
-  assert.ok(text.includes(INELIGIBLE_LINE), 'the ineligible line is missing from the form');
   assert.doesNotMatch(text, /Your session cannot change schools/);
   assert.doesNotMatch(text, /A school may already exist/);
+  /* Focus lands on the account input, so the refusal has to be on screen and
+     be what that input is described by: allText also counts hidden nodes. */
+  const input = view.doc.activeElement;
+  assert.equal(input && input.getAttribute('id'), 'schFindAccount1', 'focus did not return to the account input');
+  const described = view.doc.getElementById(input.getAttribute('aria-describedby'));
+  assert.ok(described, 'the account input is not described by the refusal');
+  assert.equal(input.getAttribute('aria-invalid'), 'true', 'the account input is not marked invalid');
+  assert.equal(allText(described), INELIGIBLE_LINE, 'the input is described by something other than the ineligible line');
+  for (let n = described; n && n !== view.root; n = n.parentNode) {
+    assert.ok(!n.hidden, 'the ineligible line is on the page but hidden, so staff and screen readers get no reason');
+  }
   assert.ok(buttonNamed(view.content, 'Create school'), 'the form is not ready for another account');
   await findAccount(view);
+  assert.equal(input.getAttribute('aria-describedby'), null, 'the refusal still describes the input after the operator moved on');
   await fillAndSubmit(view);
   const [first, second] = writes(view);
   assert.notEqual(first.body.requestId, second.body.requestId, 'a different administrator reused the refused request id');
