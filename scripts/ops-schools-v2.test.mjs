@@ -519,6 +519,11 @@ test('An ineligible administrator on create shows that line, not the session ref
   hold.lookup = new Promise((resolve) => { release = resolve; });
   input.value = 'usr-739';
   input.dispatch('input');
+  await settle();
+  /* Typing alone clears it: checked before Find account is pressed. */
+  assert.equal(input.getAttribute('aria-describedby'), null, 'the refusal still describes the input after typing, before Find account');
+  assert.equal(input.getAttribute('aria-invalid'), null, 'the input is still marked invalid after typing, before Find account');
+  assert.ok(described.hidden && allText(described) === '', 'the old refusal is still visible after typing, before Find account');
   view.doc.getElementById('schFindReason1').value = 'Setting up this school';
   buttonNamed(view.content, 'Find account').dispatch('click');
   await settle();
