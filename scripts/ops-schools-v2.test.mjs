@@ -445,12 +445,12 @@ async function fillAndSubmit(view) {
   await settle();
 }
 
-async function bootForm(failures) {
+async function bootForm(failures, hold = {}) {
   let n = 0;
   return boot({
     search: '?new=1',
     answer: (endpoint, o) => {
-      if (endpoint === '/api/ops/users/lookup') return { data: { matches: [PICKED], recorded: true } };
+      if (endpoint === '/api/ops/users/lookup') return hold.lookup || { data: { matches: [PICKED], recorded: true } };
       if (endpoint === '/api/ops/schools' && o.method === 'POST') {
         const f = failures[Math.min(n, failures.length - 1)];
         n += 1;
@@ -494,7 +494,8 @@ test('A refusal that created nothing makes the next try a new request', async ()
 });
 
 test('An ineligible administrator on create shows that line, not the session refusal, and the next try is a new request', async () => {
-  const view = await bootForm([apiError(403, 'SCHOOL_ADMINISTRATOR_INELIGIBLE'), null]);
+  const hold = {};
+  const view = await bootForm([apiError(403, 'SCHOOL_ADMINISTRATOR_INELIGIBLE'), null], hold);
   await findAccount(view);
   await fillAndSubmit(view);
   const text = allText(view.content);
@@ -512,7 +513,21 @@ test('An ineligible administrator on create shows that line, not the session ref
     assert.ok(!n.hidden, 'the ineligible line is on the page but hidden, so staff and screen readers get no reason');
   }
   assert.ok(buttonNamed(view.content, 'Create school'), 'the form is not ready for another account');
-  await findAccount(view);
+  /* Typing a different account must clear the refusal at once, while the
+     next lookup is still pending, not when that lookup comes back. */
+  let release;
+  hold.lookup = new Promise((resolve) => { release = resolve; });
+  input.value = 'usr-739';
+  input.dispatch('input');
+  view.doc.getElementById('schFindReason1').value = 'Setting up this school';
+  buttonNamed(view.content, 'Find account').dispatch('click');
+  await settle();
+  assert.equal(view.calls.filter((c) => c.endpoint === '/api/ops/users/lookup').length, 2, 'the second lookup was not sent');
+  assert.equal(input.getAttribute('aria-describedby'), null, 'the refusal still describes the input while the next lookup is pending');
+  assert.equal(input.getAttribute('aria-invalid'), null, 'the input is still marked invalid while the next lookup is pending');
+  assert.ok(described.hidden && allText(described) === '', 'the old refusal is still visible while the next lookup is pending');
+  release({ data: { matches: [PICKED], recorded: true } });
+  await settle();
   assert.equal(input.getAttribute('aria-describedby'), null, 'the refusal still describes the input after the operator moved on');
   await fillAndSubmit(view);
   const [first, second] = writes(view);
