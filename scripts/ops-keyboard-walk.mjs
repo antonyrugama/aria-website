@@ -1486,18 +1486,11 @@ P(`- **No focus traps.** ${totals.walks} walks, ${totals.stops} stops, ` +
   `Chrome ships, which is the ${COMPOSITE_MAX}-field \`datetime-local\`.`);
 P(`- **Nothing unreachable.** ${totals.candidates} enabled, visible, interactive controls; ` +
   `${countKind('unreachable')} were not reached by Tab.`);
-/* TWO NUMBERS THE RUN COMPUTED AND THE DOCUMENT USED TO SWALLOW. Both bear
-   on how much the walk is worth: a stop on a non-interactive element is
-   either a real defect or a gap in this tool's idea of "interactive", and a
-   walk that ran out of document instead of wrapping covered a different
-   amount of the page than one that came back round. Printing them is how
-   the next reader finds out the tool disagreed with itself. */
-P(`- **${totals.unexpected} stops landed on something this tool does not call interactive**, ` +
-  `and ${totals.wrapped} of ${totals.walks} walks ended by wrapping back to their first stop ` +
-  `(${totals.leftDocument} ran out of document instead, and ${totals.hitLimit} hit the press ` +
-  'limit). The terminal stop is timing-dependent in Chrome; the first two endings are both ' +
-  'complete walks and neither is a defect. The third is a truncated one, and a full sweep ' +
-  'refuses rather than reporting over it.');
+P(`- **${totals.unexpected} stops landed on something this tool does not call interactive.** ` +
+  `**${totals.wrapped + totals.leftDocument} of ${totals.walks} walks completed.** ` +
+  'Wrapping to the first stop and leaving the document are both successful endings. ' +
+  'Chrome timing determines the split, so it is printed only in run diagnostics. ' +
+  'A full sweep refuses to report if any walk hits the press limit.');
 P(`- **Tab order is reading order** on all ${totals.walks} walks: ${countKind('backwards')} stops ` +
   'out of DOM order, where a stop is out of order if its element precedes the previous ' +
   'stop\'s element in document order.');
@@ -1686,5 +1679,7 @@ if (findings.length) {
 fs.writeFileSync(OUT, md.join('\n') + '\n');
 process.stderr.write(`wrote ${OUT}\n`);
 
+process.stdout.write(`Walk endings: ${totals.wrapped} wrapped, ${totals.leftDocument} left the document, ` +
+  `${totals.hitLimit} hit the press limit.\n`);
 process.stderr.write(`\n${results.length} pane/viewport combinations walked\n`);
 cleanup();
