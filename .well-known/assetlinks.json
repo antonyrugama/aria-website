@@ -19,5 +19,15 @@
         "3B:70:2B:DC:E2:99:3E:05:63:65:97:84:76:16:6B:09:94:AB:92:6C:90:43:20:4C:83:27:1F:54:DA:F4:5D:28"
       ]
     }
+  },
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.stadiora.liftwitharia",
+      "sha256_cert_fingerprints": [
+        "D6:57:46:87:60:EB:DA:67:06:A9:07:0D:E8:7A:4E:90:D2:63:FD:12:D9:93:AF:49:45:84:3E:8B:99:95:41:E9"
+      ]
+    }
   }
 ]
