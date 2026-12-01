@@ -1187,6 +1187,49 @@
       }
     ],
 
+    schools: [
+      {
+        id: 'schools-list', kind: 'section', title: 'The schools',
+        anchor: { selector: '.sch-list' },
+        body: 'Every real school, A to Z, with its city, whether it is in the public school ' +
+          'list, and its version. Demo schools are not listed. Open a row for the school\'s own ' +
+          'page: its contract and publication, and who runs it.',
+        missing: 'No schools are drawn, either because none exist yet or because the list ' +
+          'could not be read.'
+      },
+      {
+        id: 'schools-search', kind: 'section', title: 'Search by name',
+        anchor: { selector: '.sch-tools' },
+        body: 'Looks inside the full name of a school, not the name families see in the app. ' +
+          'A search for part of a name finds it.'
+      },
+      {
+        id: 'schools-published', kind: 'section', title: 'What Published means',
+        anchor: { selector: '.sch-note' },
+        body: 'A staff member confirmed the school has a signed agreement with Stadiora and put ' +
+          'it in the public school list. Families only see published schools. Aria does not ' +
+          'check contract or billing terms, so this confirmation is a person\'s word.',
+        missing: 'The explanation sits under the list, so it is not drawn until the list is.'
+      },
+      {
+        id: 'schools-new', kind: 'action', title: 'Create a school',
+        anchor: { selector: '.sch-new' },
+        roles: ['owner', 'operator'],
+        action: {
+          does: 'Opens the form that creates a school that is not published, with an ' +
+            'administrator who runs it in Aria for coaches. Publishing is a separate step on ' +
+            'the school\'s own page, where the contract is confirmed.',
+          who: 'Owners and operators. Viewers do not see the button.',
+          audited: 'The school is created under your staff account, and the administrator ' +
+            'lookup is recorded with the reason you type.',
+          undo: 'A school cannot be deleted from here. An administrator can change its colours ' +
+            'and names in Aria for coaches, and you can leave it unpublished.'
+        },
+        missing: 'The button is not drawn, either because the list has not loaded or because ' +
+          'this role cannot create a school.'
+      }
+    ],
+
     users: [
       {
         id: 'users-find', kind: 'action', title: 'Find one account',

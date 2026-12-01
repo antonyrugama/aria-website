@@ -197,7 +197,7 @@ font-src = 'self'
 connect-src = 'self' https://api.runwitharia.com
 base-uri = 'none'
 form-action = 'none'
-pages carrying this exact policy = 17
+pages carrying this exact policy = 18
 ```
 
 What follows from wanting it this strict:
@@ -209,9 +209,9 @@ What follows from wanting it this strict:
   from the markup, is counted rather than remembered:
 
   ```claims id=csp-pages
-  pages in ops/ = 17
-  pages declaring the policy in a <meta> = 17
-  pages loading assets/theme.js = 17
+  pages in ops/ = 18
+  pages declaring the policy in a <meta> = 18
+  pages loading assets/theme.js = 18
   pages with an inline <script> = 0
   pages with a style attribute in markup = 0
   ```
@@ -285,6 +285,7 @@ ops/
   review.html           Aria AI, Human review: rate an answer or settle a disagreement
   delivery.html         Aria AI, Delivery: what the AI worked, and what is waiting for review
   releases.html         App releases
+  schools.html          Schools: list, one school, create a school
   users.html            Look up a user
   settings.html         Settings (owner only)
   assets/
@@ -314,6 +315,7 @@ ops/
     pane-spend.js       Money
     pane-evaluations.js scenarios, dataset validation, private quarantine import, approval handoffs and admission
     pane-releases.js    App releases
+    pane-schools.js     Schools
     pane-users.js       Look up a user
     settings.js         Settings
   shell-v2.html         the v2 design system, rendered — reference page, not a pane
@@ -332,6 +334,7 @@ ops/
     pane-alerts-v2.css    Problems' own shapes, and the Community safety queue's
     pane-settings-v2.css  Settings' own shapes
     pane-users-v2.css     Look up a user's own shapes
+    pane-schools-v2.css   Schools' own shapes
     pane-run-history-v2.js   What happened
     pane-run-history-v2.css  What happened's own shapes
     pane-jobs-live-v2.js     Happening now
@@ -357,11 +360,11 @@ something, or a file that is deleted, is a red test rather than a stale sentence
 
 ```claims id=assets-by-page
 alerts-model.js = alerts.html, index.html, problems.html
-api.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, settings.html, setup.html, spend.html, usage.html, users.html
-aria.css = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, settings.html, shell-v2.html, spend.html, usage.html, users.html
-aria.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, settings.html, shell-v2.html, spend.html, usage.html, users.html
+api.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, setup.html, spend.html, usage.html, users.html
+aria.css = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, shell-v2.html, spend.html, usage.html, users.html
+aria.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, shell-v2.html, spend.html, usage.html, users.html
 icons.js = login.html, setup.html
-job-actions-v2.js = jobs-live.html, run-history.html
+job-actions-v2.js = jobs-live.html, run-history.html, schools.html
 login.js = login.html
 operate.js = (no page)
 ops.css = login.html, setup.html
@@ -380,13 +383,15 @@ pane-jobs-live-v2.css = jobs-live.html
 pane-jobs-live-v2.js = jobs-live.html
 pane-overview-v2.css = index.html
 pane-overview.js = index.html
-pane-registry.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, settings.html, setup.html, spend.html, usage.html, users.html
+pane-registry.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, setup.html, spend.html, usage.html, users.html
 pane-releases-v2.css = releases.html
 pane-releases.js = releases.html
 pane-review-admin.css = review.html
 pane-review-admin.js = review.html
 pane-run-history-v2.css = run-history.html
 pane-run-history-v2.js = run-history.html
+pane-schools-v2.css = schools.html
+pane-schools.js = schools.html
 pane-settings-v2.css = settings.html
 pane-spend-v2.css = spend.html
 pane-spend.js = spend.html
@@ -397,16 +402,16 @@ pane-usage-v2.css = usage.html
 pane-usage.js = usage.html
 pane-users-v2.css = users.html
 pane-users.js = users.html
-session.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, settings.html, spend.html, usage.html, users.html
+session.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html
 settings.js = settings.html
 setup.js = setup.html
-shell-pane-v2.css = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, settings.html, spend.html, usage.html, users.html
-shell-pane-v2.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, settings.html, spend.html, usage.html, users.html
+shell-pane-v2.css = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html
+shell-pane-v2.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html
 shell-v2.js = shell-v2.html
 shell.js = (no page)
-theme.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, settings.html, setup.html, shell-v2.html, spend.html, usage.html, users.html
-tour-v2.css = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, settings.html, spend.html, usage.html, users.html
-tour.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, settings.html, spend.html, usage.html, users.html
+theme.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, setup.html, shell-v2.html, spend.html, usage.html, users.html
+tour-v2.css = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html
+tour.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html
 ```
 
 A file no page loads is not automatically dead: some are kept alive by the tests, which load
@@ -535,6 +540,7 @@ review = review.html, shell-pane-v2.js, pane-review-admin.css
 evals = evaluations.html, shell-pane-v2.js, pane-evaluations-v2.css
 releases = releases.html, shell-pane-v2.js, pane-releases-v2.css
 usage = usage.html, shell-pane-v2.js, pane-usage-v2.css
+schools = schools.html, shell-pane-v2.js, pane-schools-v2.css
 users = users.html, shell-pane-v2.js, pane-users-v2.css
 settings = settings.html, shell-pane-v2.js, pane-settings-v2.css
 ```
@@ -1208,6 +1214,7 @@ pane-registry.js = (no route literal)
 pane-releases.js = /api/ops/releases
 pane-review-admin.js = /api/ops/seval/admin/reviews/adjudications, /api/ops/seval/admin/reviews/items/, /api/ops/seval/admin/reviews/labels, /api/ops/seval/admin/reviews/queue
 pane-run-history-v2.js = /api/ops/runs
+pane-schools.js = /api/ops/schools, /api/ops/users/lookup, /api/public/schools/
 pane-spend.js = /api/ops/costs, /api/ops/summary
 pane-status.js = /api/ops/alerts/problems, /api/ops/alerts/rules, /api/ops/jobs, /api/ops/runs
 pane-ugc.js = /api/ops/moderation/reports, /api/ops/moderation/reports/
@@ -1236,8 +1243,8 @@ problems, People reveals a masked field, and Aria quality posts an evaluation. D
 than asserted, from the HTTP method each file spells:
 
 ```claims id=write-capable-assets
-ops assets naming a write method = job-actions-v2.js, login.js, pane-alerts.js, pane-evaluations.js, pane-review-admin.js, pane-run-history-v2.js, pane-ugc.js, pane-users.js, session.js, settings.js, setup.js
-of those, pane scripts = pane-alerts.js, pane-evaluations.js, pane-review-admin.js, pane-run-history-v2.js, pane-ugc.js, pane-users.js
+ops assets naming a write method = job-actions-v2.js, login.js, pane-alerts.js, pane-evaluations.js, pane-review-admin.js, pane-run-history-v2.js, pane-schools.js, pane-ugc.js, pane-users.js, session.js, settings.js, setup.js
+of those, pane scripts = pane-alerts.js, pane-evaluations.js, pane-review-admin.js, pane-run-history-v2.js, pane-schools.js, pane-ugc.js, pane-users.js
 ```
 
 `settings.js` is the v1 script, `job-actions-v2.js` is the shared cancel/retry helper, and
@@ -2178,6 +2185,51 @@ shares one copy: the date helpers (`dates`), the trend chart (`trendChart`), the
 window (`usageWindow`, which Usage detail now calls too). Today's own screenshots are
 byte-identical after the move.
 
+### Schools on v2: where the pane departs from the mock
+
+The approved design for Stadiora/Aria#19198 is the source: a list, a school's own page, and a
+form that creates a school. One page, `schools.html`, serves all three
+and picks by the query string: none is the list, `?school=<id>` is one school, `?new=1` is the
+form. The id must be a plain positive integer that fits the column, so a typed address cannot put
+anything else into a request path.
+
+What the pane does that the mock could only draw:
+
+- **Publishing is a person's word, and says so.** The publish dialog has a checkbox the operator
+  has to tick ("I confirmed this school has a signed agreement with Stadiora") before the button
+  works. The one plain line on the page says Aria does not check contract or billing terms. The
+  write is a PATCH carrying `expectedVersion`; a `409` means somebody else changed the school
+  first, and the pane tells the operator to reload it rather than overwriting.
+- **A school is always created unpublished.** The create request carries `published: false` and an
+  empty welcome text in all three languages; the administrator publishes it afterwards. The form
+  mints one `requestId` and keeps it across retries whose outcome is unknown (status 0 or 5xx), so
+  a repeat is the same request to the server. After a refusal that is definite (a `4xx`) it mints a
+  new one, because a corrected retry is not the request the server already saw.
+- **An unsure outcome says it is unsure.** A write that ends in a network failure or a `5xx` is
+  reported as "we could not confirm", with a reload, never as a failure and never as a success.
+- **The refusals are written here.** The server's error body carries a code and no message, so
+  every sentence the operator reads is chosen by the pane from the code. A `422` colour refusal
+  also carries `failures`, each with a `field`, a `reason` and a `suggestedColor`; `api.js`
+  keeps that list (`OpsApiError.failures`) and the form offers the suggested colour in one press.
+- **Crests are fetched, not linked.** The logo route needs the staff token, so an `<img src>`
+  cannot reach it. The pane reads it as a blob (png, jpeg or webp, at most 2 MB, four at a time),
+  shows it from a `data:` URL, and falls back to the school's initials on a colour when there is
+  no logo or the read fails. CSP allows `img-src data:`, nothing else.
+- **No style attributes.** A school's colour reaches the page through a CSS custom property set
+  from script (`--crest-bg`, `--swatch`).
+- **Viewers read only.** A viewer sees the list and each school, with an explanation in place of
+  the write controls. The server still decides; hiding is a courtesy.
+- **The administrator finder** uses `POST /api/ops/users/lookup`, the same reasoned lookup Look up
+  a user uses, and attaches the account with `PUT` on the school's administrator. More than one match is
+  listed as radio options, and only the one picked is attached.
+- **The link for the administrator** points at the branding page of coaches-web, on
+  `https://app.stadiora.com`, with `institutionId` in the query. That origin is an assumption
+  taken from the coaches-web default; nothing in this repository verifies it.
+
+Not in the mock, added because the build needed it: the "Schools whose name contains yours" card
+on the form (the server search is a substring match, not a fuzzy one, so the card does not claim
+more), and the "Show more" button, which follows the server's `nextOffset`.
+
 ### Usage detail on v2: where the pane departs from the mock
 
 `docs/mocks/ops-dashboard-v2/analytics.html` in the Aria monorepo is the approved design.
@@ -2509,7 +2561,7 @@ Which of these classes any page can still draw is therefore derived rather than 
 .masked = declared in ops.css, pane-users-v2.css; drawn by users.html; painted where drawn
 .reveal-note = declared in ops.css, pane-users-v2.css; drawn by users.html; painted where drawn
 .nav-count = declared in ops.css; drawn by (no page)
-.btn-danger = declared in ops.css, pane-settings-v2.css, shell-pane-v2.css; drawn by jobs-live.html, run-history.html, settings.html; painted where drawn
+.btn-danger = declared in ops.css, pane-settings-v2.css, shell-pane-v2.css; drawn by jobs-live.html, run-history.html, schools.html, settings.html; painted where drawn
 .field-error = declared in ops.css, pane-alerts-v2.css, pane-evaluations-v2.css, pane-review-admin.css, pane-users-v2.css; drawn by evaluations.html, login.html, problems.html, review.html, setup.html, users.html; painted where drawn
 ```
 
