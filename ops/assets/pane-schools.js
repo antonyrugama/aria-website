@@ -116,10 +116,10 @@
       c === 'SCHOOL_STAFF_AUTH_REQUIRED' || c === 'ops_role_insufficient';
   }
 
-  /* Below HTTP, or a server that fell over: the write may have happened. */
+  /* The write may have happened even if we could not read its result. */
   function isUnsure(err) {
     var s = statusOf(err);
-    return s === 0 || s >= 500 || codeOf(err) === 'ops_unreachable';
+    return s === 0 || s >= 500 || codeOf(err) === 'ops_unreachable' || codeOf(err) === 'ops_bad_response';
   }
 
   function isMissing(err) {
@@ -488,9 +488,9 @@
       }, function (err) {
         if (mine !== seq) return;
         find.disabled = false;
-        say(isRefused(err)
-          ? 'Your role cannot look up accounts. Nothing was searched.'
-          : 'Could not look up accounts just now. Try again in a moment.');
+        say(codeOf(err) === 'ops_route_missing'
+          ? 'This deployment does not answer account lookups.'
+          : S.failureMessage(err));
       });
     }
     find.addEventListener('click', run);
@@ -671,11 +671,19 @@
     var region = S.region(content);
     var model = null;
     var notice = null;
+    var refreshing = false;
 
-    function load(keepNotice) {
-      if (!keepNotice) notice = null;
-      region.loading([{ type: 'block', height: 78 }, { type: 'rows', count: 3 }]);
+    function load(saved) {
+      notice = saved || null;
+      refreshing = true;
+      if (saved) {
+        draw();
+        saved.focus();
+      } else {
+        region.loading([{ type: 'block', height: 78 }, { type: 'rows', count: 3 }]);
+      }
       return session.call(SCHOOLS + '/' + id).then(function (payload) {
+        refreshing = false;
         if (!payload || !payload.school || schoolId(String(payload.school.id)) === null) {
           region.show(shell([notAvailable()]));
           return;
@@ -685,13 +693,19 @@
           published: !!payload.published,
           administrators: Array.isArray(payload.administrators) ? payload.administrators : []
         };
+        var refocus = saved && document.activeElement === saved;
         draw();
+        if (refocus) saved.focus();
       }, function (err) {
+        refreshing = false;
         if (isMissing(err) || codeOf(err) === 'SCHOOL_INVALID_REQUEST') {
           region.show(shell([notAvailable()]));
           return;
         }
-        region.degraded(shell([readFailedCard(load)]));
+        var retry = readFailedCard(function () { load(saved); });
+        var refocus = saved && document.activeElement === saved;
+        region.degraded(shell([saved, retry]));
+        if (refocus) retry.focus();
       });
     }
 
@@ -715,9 +729,9 @@
       return card;
     }
 
-    function conflictCard() {
+    function conflictCard(version) {
       return reloadNotice(noticeCard('warn', 'warn', 'This school changed since you opened it',
-        'Someone saved it after you loaded version ' + model.school.version + ', so nothing was changed. Reload, check what changed, then try again.',
+        'Someone saved it after you loaded version ' + version + ', so nothing was changed. Reload, check what changed, then try again.',
         [button('Reload school', 'refresh', function () { load(); })]));
     }
 
@@ -736,9 +750,9 @@
       return reloadNotice(noticeCard('warn', 'warn', 'Its colours are hard to read, so it cannot be published', text));
     }
 
-    function failure(err, dialog, what) {
+    function failure(err, dialog, version, what) {
       if (isRefused(err)) { dialog.modal.close(); say(reloadNotice(refusedCard())); return; }
-      if (codeOf(err) === 'SCHOOL_VERSION_CONFLICT') { dialog.modal.close(); say(conflictCard()); return; }
+      if (codeOf(err) === 'SCHOOL_VERSION_CONFLICT') { dialog.modal.close(); say(conflictCard(version)); return; }
       if (codeOf(err) === 'SCHOOL_CONTRAST_FAILED') { dialog.modal.close(); say(contrastCard(err)); return; }
       if (isMissing(err)) { dialog.modal.close(); notice = null; region.show(shell([notAvailable()])); return; }
       if (isUnsure(err)) {
@@ -756,12 +770,11 @@
 
     /* ---- publication */
 
-    function setPublished(want, dialog) {
-      var expected = model.school.version;
+    function setPublished(want, version, dialog) {
       dialog.alert('');
       dialog.busy(true, want ? 'Publishing' : 'Unpublishing');
       session.call(SCHOOLS + '/' + id + '/publication', {
-        method: 'PATCH', body: { expectedVersion: expected, published: want }
+        method: 'PATCH', body: { expectedVersion: version, published: want }
       }).then(function (res) {
         if (!res || !res.school) throw { status: 0, code: 'ops_bad_response' };
         model.school = res.school;
@@ -776,12 +789,13 @@
         S.announce(title);
         say(savedCard(title, text));
       }).catch(function (err) {
-        failure(err, dialog, want ? 'We could not confirm whether it was published.' : 'We could not confirm whether it was unpublished.');
+        failure(err, dialog, version, want ? 'We could not confirm whether it was published.' : 'We could not confirm whether it was unpublished.');
       });
     }
 
     function publishDialog() {
       var s = model.school;
+      var version = s.version;
       var check = h('input', { type: 'checkbox' });
       var label = h('label', { className: 'd-check' }, [check, h('span', {}, [
         document.createTextNode('I confirm Stadiora has a signed agreement with this school.'),
@@ -793,20 +807,21 @@
           h('p', { text: 'It goes into the public school list. Families can pick it, and its teams\u2019 join codes start working.' }),
           label,
           h('p', { className: 'd-meta' }, [
-            document.createTextNode('Publishing version '), code('v' + s.version),
+            document.createTextNode('Publishing version '), code('v' + version),
             document.createTextNode('. If the school changed since you opened it, nothing is published and you will be asked to reload.')
           ])
         ],
         cancelLabel: 'Cancel', goLabel: 'Publish',
         focus: function () { return check; },
         canGo: function () { return check.checked; },
-        onGo: function (api) { if (check.checked) setPublished(true, api); }
+        onGo: function (api) { if (check.checked) setPublished(true, version, api); }
       });
       check.addEventListener('change', function () { dlg.refresh(); });
     }
 
     function unpublishDialog() {
       var s = model.school;
+      var version = s.version;
       var list = h('ul', { className: 'd-list' }, [
         'It leaves the public school list.',
         'Join codes for its teams stop working, and new sign-up requests are refused.',
@@ -816,10 +831,10 @@
       openDialog({
         title: 'Unpublish ' + s.name + '?',
         body: [list, h('p', { className: 'd-meta' }, [
-          document.createTextNode('Unpublishing version '), code('v' + s.version), document.createTextNode('. Nothing is deleted.')
+          document.createTextNode('Unpublishing version '), code('v' + version), document.createTextNode('. Nothing is deleted.')
         ])],
         cancelLabel: 'Keep it published', goLabel: 'Unpublish', danger: true,
-        onGo: function (api) { setPublished(false, api); }
+        onGo: function (api) { setPublished(false, version, api); }
       });
     }
 
@@ -827,6 +842,7 @@
 
     function adminDialog() {
       var s = model.school;
+      var version = s.version;
       var picked = null;
       var finder = accountFinder({
         inputClass: 'f-input', labelClass: 'f-label', hintClass: 'f-hint', statusClass: 'f-hint',
@@ -848,22 +864,13 @@
           api.alert('');
           api.busy(true, 'Adding');
           session.call(SCHOOLS + '/' + id + '/administrator', {
-            method: 'PUT', body: { expectedVersion: s.version, administratorUserId: userId }
+            method: 'PUT', body: { expectedVersion: version, administratorUserId: userId }
           }).then(function (res) {
-            if (res && res.school) model.school = res.school;
+            if (!res || !res.school) throw { status: 0, code: 'ops_bad_response' };
             api.modal.close();
             S.toast('check', 'Administrator added.');
             S.announce('Administrator added.');
-            var card = savedCard('Administrator added', 'usr-' + userId + ' can now run ' + model.school.name + ' in Aria for coaches.');
-            return session.call(SCHOOLS + '/' + id).then(function (fresh) {
-              if (fresh && fresh.school) {
-                model.school = fresh.school;
-                model.published = !!fresh.published;
-                model.administrators = Array.isArray(fresh.administrators) ? fresh.administrators : model.administrators;
-              }
-            }, function () {
-              model.administrators = model.administrators.concat([{ userId: userId, capabilities: null }]);
-            }).then(function () { say(card); });
+            load(savedCard('Administrator added', 'usr-' + userId + ' can now run ' + res.school.name + ' in Aria for coaches.'));
           }).catch(function (err) {
             if (codeOf(err) === 'SCHOOL_ADMINISTRATOR_NOT_FOUND') {
               api.busy(false);
@@ -872,7 +879,7 @@
               finder.focus();
               return;
             }
-            failure(err, api, 'We could not confirm whether the administrator was added.');
+            failure(err, api, version, 'We could not confirm whether the administrator was added.');
           });
         }
       });
@@ -910,6 +917,12 @@
           S.announce('Link copied.');
         }, shown);
       } else shown();
+    }
+
+    function detailAction(label, action, className) {
+      var control = button(label, null, function () { if (!refreshing) action(); }, className);
+      control.disabled = refreshing;
+      return control;
     }
 
     function draw() {
@@ -952,17 +965,17 @@
       if (write) {
         var actions = h('div', { className: 'card-actions' });
         if (pub) {
-          actions.appendChild(button('Unpublish', null, unpublishDialog, 'btn btn-danger'));
+          actions.appendChild(detailAction('Unpublish', unpublishDialog, 'btn btn-danger'));
           actions.appendChild(h('span', { className: 'tiny', text: 'Removes it from the list and clears the confirmation.' }));
         } else {
-          actions.appendChild(button('Confirm contract and publish', null, publishDialog, 'btn btn-primary'));
+          actions.appendChild(detailAction('Confirm contract and publish', publishDialog, 'btn btn-primary'));
         }
         contract.appendChild(actions);
       }
 
       var admins = h('div', { className: 'card' });
       admins.appendChild(S.cardHead('Administrators', 'Run the school in Aria for coaches',
-        write ? [button('Add administrator', null, adminDialog)] : null));
+        write ? [detailAction('Add administrator', adminDialog)] : null));
       var adminBody = h('div', { className: 'card-body' });
       if (!model.administrators.length) {
         adminBody.appendChild(h('p', { className: 'f-hint', text: 'No administrator is set. Add one so someone can run the school in Aria for coaches.' }));
@@ -1045,6 +1058,7 @@
     }
 
     var requestId = newRequestId();
+    var pendingCreate = null;
     var picked = null;
     var sending = false;
     var rows = {};
@@ -1247,13 +1261,20 @@
       }
     }
 
+    function lockDetails(locked) {
+      Array.prototype.forEach.call(grid.querySelectorAll('input, button'), function (control) {
+        control.disabled = locked;
+      });
+    }
+
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       if (sending) return;
       showBanner(null);
-      var body = validate();
+      var body = pendingCreate || validate();
       if (!body) return;
       sending = true;
+      lockDetails(true);
       submit.disabled = true;
       submit.textContent = 'Creating';
       session.call(SCHOOLS, { method: 'POST', body: body }).then(function (res) {
@@ -1264,7 +1285,9 @@
       }).catch(function (err) {
         sending = false;
         submit.disabled = false;
-        submit.textContent = 'Create school';
+        if (isUnsure(err)) pendingCreate = body;
+        lockDetails(!!pendingCreate);
+        submit.textContent = pendingCreate ? 'Retry original request' : 'Create school';
         var c = codeOf(err);
         if (c === 'SCHOOL_SETUP_REQUEST_CONFLICT') {
           showBanner(noticeCard('warn', 'warn', 'This form was already sent with different details',
@@ -1272,11 +1295,13 @@
             [h('a', { className: 'btn btn-sm', href: LIST_HREF, text: 'Open the list' })]));
           return;
         }
+        // A refusal of a replay cannot tell us whether the original request succeeded.
+        if (pendingCreate) {
+          showBanner(unsureCard('A school may already exist from the first try. Retry the original request or check the list.'));
+          return;
+        }
         if (isRefused(err)) { showBanner(refusedCard()); return; }
-        /* A refusal that created nothing is safe to send again as a new request,
-           so the next try is not read as the first one with different details. */
-        var definite = !isUnsure(err);
-        if (definite) requestId = newRequestId();
+        requestId = newRequestId();
         if (c === 'SCHOOL_CONTRAST_FAILED') {
           failuresOf(err).forEach(function (f) {
             var target = rows[f.field];
@@ -1303,10 +1328,6 @@
           finderProblem.hidden = false;
           finderProblem.textContent = 'That account no longer exists. Nobody was set as administrator. Find the account again.';
           finder.focus();
-          return;
-        }
-        if (isUnsure(err)) {
-          showBanner(unsureCard('A school may already exist from this try. Check the list before creating it again.'));
           return;
         }
         showBanner(noticeCard('bad', 'warn', 'That did not go through', 'Nothing was created. Check the details and try again.'));

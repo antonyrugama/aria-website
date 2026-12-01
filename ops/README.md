@@ -2198,30 +2198,34 @@ What the pane does that the mock could only draw:
 - **Publishing is a person's word, and says so.** The publish dialog has a checkbox the operator
   has to tick ("I confirmed this school has a signed agreement with Stadiora") before the button
   works. The one plain line on the page says Aria does not check contract or billing terms. The
-  write is a PATCH carrying `expectedVersion`; a `409` means somebody else changed the school
-  first, and the pane tells the operator to reload it rather than overwriting.
+  write is a PATCH carrying the version shown in the dialog as `expectedVersion`; a `409` means
+  somebody else changed the school first, and the pane tells the operator to reload it. After
+  adding an administrator, detail write controls are disabled until the refreshed detail arrives.
 - **A school is always created unpublished.** The create request carries `published: false` and an
-  empty welcome text in all three languages; the administrator publishes it afterwards. The form
-  mints one `requestId` and keeps it across retries whose outcome is unknown (status 0 or 5xx), so
-  a repeat is the same request to the server. After a refusal that is definite (a `4xx`) it mints a
-  new one, because a corrected retry is not the request the server already saw.
-- **An unsure outcome says it is unsure.** A write that ends in a network failure or a `5xx` is
-  reported as "we could not confirm", with a reload, never as a failure and never as a success.
-- **The refusals are written here.** The server's error body carries a code and no message, so
-  every sentence the operator reads is chosen by the pane from the code. A `422` colour refusal
+  empty welcome text in all three languages; only an Ops Owner or Operator can publish it
+  afterwards. If a create might have gone through, the form locks the details. While the form
+  stays open, retry sends the original body with the original `requestId`, even if a later
+  replay is refused. If the first attempt gets a validation refusal, the operator can correct
+  the details and retry with a new key.
+- **An unsure outcome says it is unsure.** A write that ends in a network failure, a `5xx` or an
+  unreadable success response is reported as "we could not confirm", never as a failure or a success.
+  For a detail write the pane offers a reload; for create it offers the original retry and a link
+  to the list.
+- **School refusals are written here.** The schools router's own refusals carry a code and no
+  message, so the pane chooses the copy. A `422` colour refusal
   also carries `failures`, each with a `field`, a `reason` and a `suggestedColor`; `api.js`
   keeps that list (`OpsApiError.failures`) and the form offers the suggested colour in one press.
 - **Crests are fetched, not linked.** The logo route needs the staff token, so an `<img src>`
   cannot reach it. The pane reads it as a blob (png, jpeg or webp, at most 2 MB, four at a time),
   shows it from a `data:` URL, and falls back to the school's initials on a colour when there is
-  no logo or the read fails. CSP allows `img-src data:`, nothing else.
+  no logo or the read fails. CSP allows `img-src 'self' data:`.
 - **No style attributes.** A school's colour reaches the page through a CSS custom property set
   from script (`--crest-bg`, `--swatch`).
 - **Viewers read only.** A viewer sees the list and each school, with an explanation in place of
   the write controls. The server still decides; hiding is a courtesy.
 - **The administrator finder** uses `POST /api/ops/users/lookup`, the same reasoned lookup Look up
-  a user uses, and attaches the account with `PUT` on the school's administrator. More than one match is
-  listed as radio options, and only the one picked is attached.
+  a user uses, including its error guidance, and attaches the account with `PUT` on the school's
+  administrator. More than one match is listed as radio options, and only the one picked is attached.
 - **The link for the administrator** points at the branding page of coaches-web, on
   `https://app.stadiora.com`, with `institutionId` in the query. That origin is an assumption
   taken from the coaches-web default; nothing in this repository verifies it.

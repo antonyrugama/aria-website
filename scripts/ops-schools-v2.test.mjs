@@ -6,8 +6,10 @@
 
      - publishing is gated by a tick, and the write carries the version the
        operator was looking at;
-     - a school is created unpublished, and the request id survives a retry
-       whose outcome is unknown but is replaced after a refusal;
+     - administrator changes carry the chosen account and version, and detail
+       writes wait for the refreshed version;
+     - a school is created unpublished, and an uncertain create replays the
+       original body and key even after a later refusal;
      - a refusal is worded by the pane from the code, and a write that may have
        happened is never reported as one that did not;
      - a viewer is shown no write control;
@@ -146,10 +148,12 @@ const SEARCH_LIVE = '?school=' + LIVE.id;
 /* ------------------------------------------------------------- publishing */
 
 test('Publish stays disabled until the confirmation is ticked, and then sends the version that was on screen', async () => {
+  const school = { ...DRAFT };
   const view = await boot({
     search: SEARCH_DRAFT,
     answer: (endpoint, o) => (o.method === 'PATCH'
-      ? { school: { ...DRAFT, version: DRAFT.version + 1 }, contract: { contracted: true } } : undefined),
+      ? { school: { ...DRAFT, version: DRAFT.version + 1 }, contract: { contracted: true } }
+      : endpoint === `/api/ops/schools/${DRAFT.id}` ? { ...schoolDetail(DRAFT.id), school } : undefined),
   });
   buttonNamed(view.content, 'Confirm contract and publish').dispatch('click');
   const box = dialogOf(view);
@@ -160,6 +164,9 @@ test('Publish stays disabled until the confirmation is ticked, and then sends th
   go.dispatch('click');
   assert.deepEqual(writes(view), [], 'a write went out without the confirmation');
 
+  assert.match(allText(box), new RegExp(`Publishing version v${school.version}\\b`));
+  // Change the model independently of the refresh guard to test the dialog's snapshot.
+  school.version += 1;
   tick.checked = true;
   tick.dispatch('change');
   assert.equal(go.disabled, false, 'ticking the box did not enable Publish');
@@ -233,14 +240,18 @@ test('A write that may have gone through says it could not confirm, and never "n
 });
 
 test('Unpublish sends the version on screen and says what it clears', async () => {
+  const school = { ...LIVE };
   const view = await boot({
     search: SEARCH_LIVE,
     answer: (endpoint, o) => (o.method === 'PATCH'
-      ? { school: { ...LIVE, version: LIVE.version + 1 }, contract: { contracted: false } } : undefined),
+      ? { school: { ...LIVE, version: LIVE.version + 1 }, contract: { contracted: false } }
+      : endpoint === `/api/ops/schools/${LIVE.id}` ? { ...schoolDetail(LIVE.id), school } : undefined),
   });
   buttons(view.content).find((b) => /Unpublish/.test(allText(b))).dispatch('click');
   const box = dialogOf(view);
   assert.match(allText(box), /contract confirmation is cleared/i);
+  assert.match(allText(box), new RegExp(`Unpublishing version v${school.version}\\b`));
+  school.version += 1;
   buttonNamed(box, 'Unpublish').dispatch('click');
   await settle();
   assert.deepEqual(plain(writes(view).map((c) => c.body)), [{ expectedVersion: LIVE.version, published: false }]);
@@ -266,9 +277,139 @@ test('A viewer sees every school and no control that changes one', async () => {
   assert.equal(findAll(form.content, (n) => n.tagName.toLowerCase() === 'form').length, 0, 'a viewer was shown the form');
 });
 
-/* ------------------------------------------------------------------- create */
+/* ----------------------------------------------------------- administrators */
 
 const PICKED = { reference: 'usr-2291', maskedEmail: 'c***@example.invalid', state: { key: 'active', label: 'Active' }, tier: { label: 'Free' }, lastActiveAt: null };
+const OTHER = { ...PICKED, reference: 'usr-739' };
+const SHARED_EMAIL = 'shared@example.invalid';
+
+async function findAccount(view, root = view.content, identifier = 'usr-2291') {
+  view.doc.getElementById('schFindAccount1').value = identifier;
+  view.doc.getElementById('schFindReason1').value = 'Setting up this school';
+  buttonNamed(root, 'Find account').dispatch('click');
+  await settle();
+}
+
+async function chooseAdministrator(view) {
+  buttonNamed(view.content, 'Add administrator').dispatch('click');
+  const box = dialogOf(view);
+  const go = buttonNamed(box, 'Make administrator');
+  await findAccount(view, box, SHARED_EMAIL);
+  assert.equal(go.disabled, true, 'multiple lookup matches must not select an account automatically');
+  const radio = findAll(box, (n) => n.getAttribute('type') === 'radio' && n.getAttribute('value') === OTHER.reference)[0];
+  radio.checked = true;
+  radio.dispatch('change');
+  assert.equal(go.disabled, false);
+  go.dispatch('click');
+  await settle();
+}
+
+const lookupMatches = { data: { matches: [PICKED, OTHER], recorded: true } };
+
+for (const [school, published] of [[DRAFT, false], [LIVE, true]]) {
+  const action = published ? 'Unpublish' : 'Publish';
+  const label = published ? action : 'Confirm contract and publish';
+  test(`Adding an administrator waits for detail refresh before ${action.toLowerCase()}`, async () => {
+    const path = `/api/ops/schools/${school.id}`;
+    const detail = { ...schoolDetail(school.id), school: { ...school, version: 3 } };
+    const afterPut = { ...detail.school, version: 4 };
+    const refreshed = { ...afterPut, version: 5, displayName: 'Updated name' };
+    let loaded = false;
+    let sendDetail;
+    const delayed = new Promise((resolve) => { sendDetail = resolve; });
+    const view = await boot({
+      search: '?school=' + school.id,
+      answer: (endpoint, o) => {
+        if (endpoint === '/api/ops/users/lookup') return lookupMatches;
+        if (o.method === 'PUT') return { school: afterPut };
+        if (o.method === 'PATCH') return { school: { ...refreshed, version: 6 }, contract: { contracted: !published } };
+        if (endpoint === path) {
+          if (loaded) return delayed;
+          loaded = true;
+          return detail;
+        }
+        return undefined;
+      },
+    });
+
+    await chooseAdministrator(view);
+    const lookup = view.calls.find((c) => c.endpoint === '/api/ops/users/lookup');
+    assert.deepEqual(plain({ method: lookup.method, body: lookup.body }), {
+      method: 'POST', body: { identifier: SHARED_EMAIL, reason: 'Setting up this school', scope: 'all' },
+    });
+    assert.deepEqual(plain(writes(view)), [
+      { method: 'PUT', endpoint: `${path}/administrator`, body: { expectedVersion: detail.school.version, administratorUserId: 739 } },
+    ]);
+    assert.equal(view.calls.filter((c) => c.endpoint === path && c.method === 'GET').length, 2, 'missing detail refresh');
+    assert.equal(dialogOf(view), undefined);
+    assert.match(allText(view.content), /version 3\b/);
+    for (const text of [label, 'Add administrator']) {
+      const control = buttonNamed(view.content, text);
+      assert.equal(control.disabled, true, `${text} is enabled while the detail read is pending`);
+      control.dispatch('click');
+      assert.equal(dialogOf(view), undefined, `${text} opened before the detail read landed`);
+    }
+
+    sendDetail({ ...detail, school: refreshed, administrators: [{ userId: 739, capabilities: ['school:branding'] }] });
+    await settle();
+    assert.match(allText(view.content), /Updated name/);
+    assert.match(allText(view.content), /1 of 7 school permissions/);
+    assert.equal(buttonNamed(view.content, 'Add administrator').disabled, false);
+    buttonNamed(view.content, label).dispatch('click');
+    const box = dialogOf(view);
+    assert.match(allText(box), /(?:Publ|Unpubl)ishing version v5\b/);
+    if (!published) {
+      const tick = findAll(box, (n) => n.getAttribute('type') === 'checkbox')[0];
+      tick.checked = true;
+      tick.dispatch('change');
+    }
+    buttonNamed(box, action).dispatch('click');
+    await settle();
+    assert.deepEqual(plain(writes(view)[1]), {
+      method: 'PATCH', endpoint: `${path}/publication`, body: { expectedVersion: 5, published: !published },
+    });
+  });
+}
+
+test('A stale administrator assignment offers a reload without retrying the write', async () => {
+  const path = `/api/ops/schools/${DRAFT.id}`;
+  const view = await boot({
+    search: SEARCH_DRAFT,
+    answer: (endpoint, o, calls) => {
+      if (endpoint === '/api/ops/users/lookup') return lookupMatches;
+      if (o.method === 'PUT') throw apiError(409, 'SCHOOL_VERSION_CONFLICT');
+      if (endpoint === path && calls.filter((c) => c.endpoint === path).length > 1) {
+        return { ...schoolDetail(DRAFT.id), school: { ...DRAFT, version: 14 } };
+      }
+      return undefined;
+    },
+  });
+  await chooseAdministrator(view);
+  assert.match(allText(view.content), /This school changed since you opened it/);
+  assert.doesNotMatch(allText(view.content), /Administrator added/);
+  buttonNamed(view.content, 'Reload school').dispatch('click');
+  await settle();
+  assert.match(allText(view.content), /version 14\b/);
+  assert.equal(writes(view).length, 1, 'reloading retried the administrator assignment');
+});
+
+test('An invalid administrator lookup shows the account guidance and leaves assignment disabled', async () => {
+  const message = 'Enter a full email address, an account id, or a usr- reference.';
+  const view = await boot({
+    search: SEARCH_DRAFT,
+    answer: (endpoint) => {
+      if (endpoint === '/api/ops/users/lookup') throw apiError(400, 'ops_users_identifier_invalid', { message });
+      return undefined;
+    },
+  });
+  buttonNamed(view.content, 'Add administrator').dispatch('click');
+  const box = dialogOf(view);
+  await findAccount(view, box, 'not-an-identifier');
+  assert.ok(allText(box).includes(message), 'the lookup lost the API identifier guidance');
+  assert.equal(buttonNamed(box, 'Make administrator').disabled, true);
+});
+
+/* ------------------------------------------------------------------- create */
 
 async function fillAndSubmit(view) {
   const byId = (id) => view.doc.getElementById(id);
@@ -301,21 +442,15 @@ async function bootForm(failures) {
   });
 }
 
-async function findAccount(view) {
-  view.doc.getElementById('schFindAccount1').value = 'usr-2291';
-  view.doc.getElementById('schFindReason1').value = 'Setting up this school';
-  buttonNamed(view.content, 'Find account').dispatch('click');
-  await settle();
-}
-
 test('A new school is created unpublished, with an empty welcome, and the same request id on every unsure retry', async () => {
-  const view = await bootForm([apiError(503, 'ops_unknown'), apiError(0, 'ops_unreachable'), null]);
+  const view = await bootForm([apiError(201, 'ops_bad_response'), apiError(503, 'ops_unknown'), apiError(0, 'ops_unreachable'), null]);
   await findAccount(view);
   await fillAndSubmit(view);
   await fillAndSubmit(view);
   await fillAndSubmit(view);
+  await fillAndSubmit(view);
   const posts = writes(view);
-  assert.equal(posts.length, 3, 'the form did not send three times');
+  assert.equal(posts.length, 4, 'the form did not send four times');
   for (const p of posts) {
     assert.equal(p.body.published, false, 'a school was created published');
     assert.deepEqual(plain(p.body.welcome), { es: '', en: '', pt: '' });
@@ -336,6 +471,63 @@ test('A refusal that created nothing makes the next try a new request', async ()
   assert.equal(posts.length, 2);
   assert.notEqual(posts[0].body.requestId, posts[1].body.requestId,
     'a corrected retry reused the request id the server already saw');
+});
+
+const contrastRefusal = () => apiError(422, 'SCHOOL_CONTRAST_FAILED', {
+  failures: [{ field: 'primary', reason: 'dark', suggestedColor: '#3366CC' }],
+});
+
+test('Editing the colour after a committed create loses its response cannot create a second school', async () => {
+  const records = new Map();
+  const view = await boot({
+    search: '?new=1',
+    answer: (endpoint, o) => {
+      if (endpoint === '/api/ops/users/lookup') return { data: { matches: [PICKED], recorded: true } };
+      if (endpoint !== '/api/ops/schools' || o.method !== 'POST') return undefined;
+      // The API checks contrast before checking the request key.
+      if (o.body.colors.primary === '#010101') throw contrastRefusal();
+      const prior = records.get(o.body.requestId);
+      if (prior) {
+        if (JSON.stringify(prior.body) !== JSON.stringify(o.body)) throw apiError(409, 'SCHOOL_SETUP_REQUEST_CONFLICT');
+        return prior.result;
+      }
+      const result = { school: { ...DRAFT, id: 76 + records.size } };
+      records.set(o.body.requestId, { body: plain(o.body), result });
+      if (records.size === 1) throw apiError(0, 'ops_unreachable');
+      return result;
+    },
+  });
+  await findAccount(view);
+  await fillAndSubmit(view);
+  const colour = view.doc.getElementById('schPrimary');
+  const wasLocked = colour.disabled;
+  colour.value = '#010101';
+  colour.dispatch('input');
+  await fillAndSubmit(view);
+  const suggestion = buttonNamed(view.content, 'Use #3366CC');
+  if (suggestion) {
+    suggestion.dispatch('click');
+    await fillAndSubmit(view);
+  }
+  assert.equal(records.size, 1, 'the corrected retry created a duplicate school after a lost response');
+  assert.equal(wasLocked, true, 'the form let the operator edit a pending request');
+  assert.equal(suggestion, undefined, 'the edited colour reached contrast validation');
+  const [original, replay] = writes(view);
+  assert.deepEqual(plain(replay.body), plain(original.body), 'retry did not replay the exact original request');
+});
+
+test('A later validation refusal does not discard an uncertain create', async () => {
+  const view = await bootForm([apiError(0, 'ops_unreachable'), contrastRefusal(), null]);
+  await findAccount(view);
+  await fillAndSubmit(view);
+  await fillAndSubmit(view);
+  assert.ok(buttonNamed(view.content, 'Retry original request'));
+  assert.match(allText(view.content), /A school may already exist from the first try/);
+  assert.doesNotMatch(allText(view.content), /Nothing was created/);
+  await fillAndSubmit(view);
+  const [original, refused, replay] = writes(view);
+  assert.deepEqual(plain(refused.body), plain(original.body));
+  assert.deepEqual(plain(replay.body), plain(original.body), 'a later refusal changed the pending key or body');
 });
 
 /* ------------------------------------------------------------------- crests */
@@ -363,8 +555,8 @@ async function bootCrests(blobFor) {
   return { view, rows };
 }
 
-test('A crest reaches the page only as a data: URL of a raster type; every other school keeps its initials', async () => {
-  const { view } = await bootCrests((endpoint) => {
+test('Crests request their row version and only raster data: URLs reach the page', async () => {
+  const { view, rows } = await bootCrests((endpoint) => {
     if (endpoint.includes('/' + SCHOOL_ROWS[0].school.id + '/')) return { type: 'image/png', size: 1200 };
     if (endpoint.includes('/' + SCHOOL_ROWS[1].school.id + '/')) return { type: 'image/svg+xml', size: 400 };
     throw apiError(404, 'SCHOOL_LOGO_NOT_FOUND');
@@ -378,8 +570,10 @@ test('A crest reaches the page only as a data: URL of a raster type; every other
   assert.ok(bare.every((c) => /^[A-Z\u00c0-\u00dc]{1,2}$/.test(allText(c))),
     'a crest without an image has no initials: ' + bare.map(allText).join('|'));
   const logoCalls = view.calls.filter((c) => c.type === 'blob');
-  assert.ok(logoCalls.every((c) => c.endpoint.startsWith('/api/ops/schools/') && c.endpoint.endsWith('/logo')),
-    'a logo was read from somewhere other than the ops route');
+  assert.deepEqual(plain(logoCalls.map(({ endpoint, query }) => ({ endpoint, query }))),
+    rows.filter(({ school }) => school.crestUrl).map(({ school }) => ({
+      endpoint: `/api/ops/schools/${school.id}/logo`, query: { version: school.version },
+    })), 'each crest request must carry the version of its school row');
 });
 
 test('A logo over 2 MB is not shown', async () => {

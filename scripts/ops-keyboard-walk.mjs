@@ -58,7 +58,7 @@ const OUT = (() => {
   return i === -1 ? path.join(ROOT, 'ops', 'keyboard-audit.md') : path.resolve(process.argv[i + 1]);
 })();
 
-/* The thirteen panes, named as the registry names them. shell-v2.html is the rail
+/* The panes, named as the registry names them. shell-v2.html is the rail
    demo and login/setup are not panes, so none of the three is walked here. */
 const PANES = [
   { pane: 'overview', url: '/ops/index.html', title: 'Today' },
@@ -68,6 +68,7 @@ const PANES = [
   { pane: 'problems', url: '/ops/problems.html', title: 'Problems' },
   { pane: 'analytics', url: '/ops/analytics.html', title: 'Growth' },
   { pane: 'usage', url: '/ops/usage.html', title: 'Usage detail' },
+  { pane: 'schools', url: '/ops/schools.html', title: 'Schools' },
   { pane: 'spend', url: '/ops/spend.html', title: 'Money' },
   { pane: 'delivery', url: '/ops/delivery.html', title: 'Delivery' },
   { pane: 'review', url: '/ops/review.html', title: 'Human review' },
@@ -1600,9 +1601,8 @@ P('- **Roving-tabindex widgets.** No pane ships one, so arrow-key navigation ins
   '  widget is untested. If one is added this tool will report its single stop and say nothing',
   '  about whether the arrows work.');
 P('- **The rail drawer.** `ops/assets/operate.js` builds a drawer as well as the confirmation',
-  `  dialog, but nothing in the ${totals.panes} panes opens one, so it is unmeasured. The`,
-  `  ${totals.dialogs} dialogs in the table above are the only overlays reachable from the`,
-  '  keyboard in this dashboard.');
+  `  dialog, but the walk does not open it. The ${totals.dialogs} dialogs in the table above`,
+  '  are the only overlays this audit opens.');
 if (countKind('undeclared-scroller')) {
   P('- **Browsers other than the one that ran.** Everything above is Chrome. The place where',
     '  that matters is called out in the scroll-container finding.');
