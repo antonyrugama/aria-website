@@ -68,11 +68,10 @@ test('default is Spanish and the default choice also lands in the URL', () => {
   assert.equal(page.location.search, '?lang=es');
 });
 
-test('store buttons stay hidden and dead-link free while ATHLETICS_STORE_LINKS_LIVE is off (the shipped default)', () => {
-  assert.equal(landing.ATHLETICS_STORE_LINKS_LIVE, false);
+test('store buttons stay hidden and dead-link free when Athletics store links are disabled', () => {
   for (const [lang, hint] of [['es', /teléfono donde tienes instalada Aria Athletics.*pregunta a tu coach/], ['en', /phone where Aria Athletics is installed.*ask your coach/]]) {
     const page = fakePage(`/j/${CODE}?lang=${lang}`);
-    landing.start(page.win);
+    landing.start(page.win, false);
     assert.equal(page.els['team-join-web'].href, `https://app.ariaforcoaches.com/j/${CODE}`);
     assert.equal(page.els['team-store-ios'].hidden, true);
     assert.equal(page.els['team-store-android'].hidden, true);
@@ -83,7 +82,7 @@ test('store buttons stay hidden and dead-link free while ATHLETICS_STORE_LINKS_L
   }
 });
 
-test('with the constant on, the Athletics store buttons are wired; no main-Aria listing is used', () => {
+test('when Athletics store links are enabled, the buttons are wired; no main-Aria listing is used', () => {
   const page = fakePage(`/j/${CODE}`);
   landing.start(page.win, true);
   assert.equal(page.els['team-join-web'].href, `https://app.ariaforcoaches.com/j/${CODE}`);
