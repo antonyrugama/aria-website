@@ -8,7 +8,9 @@ on:
     paths:
       - '404.html'
       - 'invite-landing.js'
+      - 'team-join-landing.js'
       - 'scripts/invite-landing.test.mjs'
+      - 'scripts/team-join-landing.test.mjs'
       - '.well-known/apple-app-site-association'
       - '.github/workflows/invite-landing.yml'
   push:
@@ -16,7 +18,9 @@ on:
     paths:
       - '404.html'
       - 'invite-landing.js'
+      - 'team-join-landing.js'
       - 'scripts/invite-landing.test.mjs'
+      - 'scripts/team-join-landing.test.mjs'
       - '.well-known/apple-app-site-association'
       - '.github/workflows/invite-landing.yml'
 
@@ -30,4 +34,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Test invite landing
-        run: node --test --test-concurrency=1 scripts/invite-landing.test.mjs
+        run: node --test --test-concurrency=1 scripts/invite-landing.test.mjs scripts/team-join-landing.test.mjs
