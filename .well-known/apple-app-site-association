@@ -11,6 +11,10 @@
           "/invites/*",
           "/i/*"
         ]
+      },
+      {
+        "appID": "2V636U3DWT.com.stadiora.liftwitharia",
+        "paths": ["/j/*"]
       }
     ]
   }
