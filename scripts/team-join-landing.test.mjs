@@ -68,14 +68,32 @@ test('default is Spanish and the default choice also lands in the URL', () => {
   assert.equal(page.location.search, '?lang=es');
 });
 
-test('browser button and the Athletics store buttons are wired; no main-Aria listing is used', () => {
+test('store buttons stay hidden and dead-link free while ATHLETICS_STORE_LINKS_LIVE is off (the shipped default)', () => {
+  assert.equal(landing.ATHLETICS_STORE_LINKS_LIVE, false);
+  for (const [lang, hint] of [['es', /teléfono donde tienes instalada Aria Athletics.*pregunta a tu coach/], ['en', /phone where Aria Athletics is installed.*ask your coach/]]) {
+    const page = fakePage(`/j/${CODE}?lang=${lang}`);
+    landing.start(page.win);
+    assert.equal(page.els['team-join-web'].href, `https://app.ariaforcoaches.com/j/${CODE}`);
+    assert.equal(page.els['team-store-ios'].hidden, true);
+    assert.equal(page.els['team-store-android'].hidden, true);
+    assert.equal(page.els['team-store-ios'].href, undefined);
+    assert.equal(page.els['team-store-android'].href, undefined);
+    assert.match(page.els['team-hint'].textContent, hint);
+    assert.doesNotMatch(page.els['team-hint'].textContent, /App Store|Google Play/);
+  }
+});
+
+test('with the constant on, the Athletics store buttons are wired; no main-Aria listing is used', () => {
   const page = fakePage(`/j/${CODE}`);
-  landing.start(page.win);
+  landing.start(page.win, true);
   assert.equal(page.els['team-join-web'].href, `https://app.ariaforcoaches.com/j/${CODE}`);
+  assert.equal(page.els['team-store-ios'].hidden, false);
+  assert.equal(page.els['team-store-android'].hidden, false);
   assert.equal(page.els['team-store-ios'].href, 'https://apps.apple.com/app/id6828098705');
   assert.equal(page.els['team-store-android'].href, 'https://play.google.com/store/apps/details?id=com.stadiora.liftwitharia');
   assert.equal(page.els['team-store-ios-label'].textContent, 'Descargar en App Store');
   assert.equal(page.els['team-store-android-label'].textContent, 'Descargar en Google Play');
+  assert.match(page.els['team-hint'].textContent, /instala Aria Athletics/);
   assert.ok(!/6760048203|com\.runwitharia\.mobile/.test(read('team-join-landing.js')));
 });
 

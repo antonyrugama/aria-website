@@ -10,6 +10,11 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else api.start(root);
 })(typeof window !== 'undefined' ? window : this, function () {
+  // Aria Athletics is not public in either store yet (App Store review pending, Google Play changes in review).
+  // While false, the store buttons stay hidden and the page tells the athlete to open the link on the phone that
+  // has the app, or to ask their coach. To go live once both listings are public, flip this single line to true.
+  var ATHLETICS_STORE_LINKS_LIVE = false;
+
   var IOS_URL = 'https://apps.apple.com/app/id6828098705';
   var ANDROID_URL = 'https://play.google.com/store/apps/details?id=com.stadiora.liftwitharia';
 
@@ -22,6 +27,7 @@
       ios: 'Descargar en App Store',
       android: 'Descargar en Google Play',
       hint: 'Continúa en el navegador, o instala Aria Athletics, ábrela e ingresa este código.',
+      hintNoStore: 'Abre este enlace en el teléfono donde tienes instalada Aria Athletics, o pregunta a tu coach cómo conseguir la app.',
       langLabel: 'Idioma'
     },
     en: {
@@ -32,6 +38,7 @@
       ios: 'Download on the App Store',
       android: 'Get it on Google Play',
       hint: 'Continue in your browser, or install Aria Athletics, open it and enter this code.',
+      hintNoStore: 'Open this link on the phone where Aria Athletics is installed, or ask your coach how to get the app.',
       langLabel: 'Language'
     }
   };
@@ -49,7 +56,9 @@
     return match ? match[1] : 'es';
   }
 
-  function start(win) {
+  // storeLinksLive overrides the constant (tests only); the page itself always uses the constant.
+  function start(win, storeLinksLive) {
+    var live = typeof storeLinksLive === 'boolean' ? storeLinksLive : ATHLETICS_STORE_LINKS_LIVE;
     var doc = win.document;
     var loc = win.location;
     var code = parseTeamPath(loc.pathname);
@@ -73,7 +82,7 @@
       q('team-join-web').textContent = t.button;
       q('team-store-ios-label').textContent = t.ios;
       q('team-store-android-label').textContent = t.android;
-      q('team-hint').textContent = t.hint;
+      q('team-hint').textContent = live ? t.hint : t.hintNoStore;
       q('lang').setAttribute('aria-label', t.langLabel);
       var buttons = doc.querySelectorAll('#lang button');
       for (var i = 0; i < buttons.length; i += 1) {
@@ -83,8 +92,12 @@
 
     q('team-code').textContent = code;
     q('team-join-web').href = 'https://app.ariaforcoaches.com/j/' + encodeURIComponent(code);
-    q('team-store-ios').href = IOS_URL;
-    q('team-store-android').href = ANDROID_URL;
+    if (live) {
+      q('team-store-ios').href = IOS_URL;
+      q('team-store-android').href = ANDROID_URL;
+    }
+    q('team-store-ios').hidden = !live;
+    q('team-store-android').hidden = !live;
     q('lang').addEventListener('click', function (event) {
       var next = event.target.getAttribute && event.target.getAttribute('data-lang');
       if (next && COPY[next]) render(next);
@@ -95,5 +108,5 @@
     q('team-join').hidden = false;
   }
 
-  return { parseTeamPath: parseTeamPath, pickLanguage: pickLanguage, start: start, IOS_URL: IOS_URL, ANDROID_URL: ANDROID_URL };
+  return { parseTeamPath: parseTeamPath, pickLanguage: pickLanguage, start: start, ATHLETICS_STORE_LINKS_LIVE: ATHLETICS_STORE_LINKS_LIVE, IOS_URL: IOS_URL, ANDROID_URL: ANDROID_URL };
 });
