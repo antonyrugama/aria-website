@@ -108,9 +108,11 @@
      the class, so a conditional variant painted on some of its sites and not
      others is not an orphan. #10456 is the case where NO site is reached.
      Hidden sites count towards being reached — a rule that sets display:none
-     is a rule doing something — but only a class with at least one site that
-     has a box is ever reported, so a class living exclusively on zero-area
-     elements is invisible to this check in both directions.
+     is a rule doing something. An unpainted class is reported if a site has a
+     box or is explicitly hidden by its own `hidden` attribute or inline
+     `display: none` (RV-hidden, RV-inline). A zero-area empty slot or a site
+     hidden only by a stylesheet still cannot make an orphan reportable
+     (RV-empty, RV-sheet).
    - **A result the scroll box still reaches.** The gate that decides whether a
      pane reached a result view asks whether the marker's carrier has a box
      inside documentElement's scroll box — its viewport rect plus the current
@@ -1735,35 +1737,35 @@ const probeFor = (markers) => `(() => {
      is a rule doing something, and the App releases legend is reached only at
      the keys whose share it takes away. What no site can reach is #10456.
 
-     A class is REPORTED only if it also lands somewhere with a box. A class
-     that only ever lands on a zero-area element cannot be seen either way,
-     and an empty error container styled :not(:empty) is not an orphan for
-     being empty. */
+     An explicitly hidden result slot is still a site for result-state
+     styling. Otherwise require a box, so a stylesheet-hidden site or an
+     empty error container styled :not(:empty) does not create an orphan. */
   const seenClasses = new Map();
   let classSites = 0;
-  let visibleSites = 0;
+  let reportableSites = 0;
   for (const el of content.querySelectorAll('*')) {
     const list = el.classList;
     if (!list || !list.length) continue;
     const box = el.getBoundingClientRect();
-    const visible = box.width > 0 && box.height > 0;
+    const reportable = (box.width > 0 && box.height > 0)
+      || el.hasAttribute('hidden') || el.style?.display === 'none';
     for (const cls of list) {
       classSites += 1;
-      if (visible) visibleSites += 1;
+      if (reportable) reportableSites += 1;
       let rec = seenClasses.get(cls);
       if (!rec) {
-        rec = { cls, painted: false, visible: false, where: null, text: null };
+        rec = { cls, painted: false, reportable: false, where: null, text: null };
         seenClasses.set(cls, rec);
       }
       if (!rec.painted) rec.painted = paintsAt(el, cls);
-      if (visible && !rec.visible) {
-        rec.visible = true;
+      if (reportable && !rec.reportable) {
+        rec.reportable = true;
         rec.where = el.tagName.toLowerCase() + (el.id ? '#' + el.id : '');
         rec.text = clean(el).slice(0, 48);
       }
     }
   }
-  const unpainted = [...seenClasses.values()].filter((c) => !c.painted && c.visible);
+  const unpainted = [...seenClasses.values()].filter((c) => !c.painted && c.reportable);
 
   /* ------------------------------------- judgement 2: state pair paint */
 
@@ -2268,7 +2270,7 @@ const probeFor = (markers) => `(() => {
     hiddenMarkers,
     sheetsRead,
     ruleCount: rules.length,
-    classSites: visibleSites,
+    classSites: reportableSites,
     sitesEvaluated: classSites,
     classesSeen: seenClasses.size,
     unpainted,
