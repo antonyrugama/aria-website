@@ -83,7 +83,14 @@ test('404.html carries every element the landing script drives, and shows not-fo
   assert.match(html, /<meta name="robots" content="noindex">/);
 });
 
-test('iOS universal-link paths for the invite landing stay in the AASA', () => {
-  const paths = JSON.parse(read('.well-known/apple-app-site-association')).applinks.details[0].paths;
-  assert.ok(paths.includes('/invites/*') && paths.includes('/i/*'));
+test('iOS invite links stay with Run with Aria and team links prefer Athletics', () => {
+  const { details } = JSON.parse(read('.well-known/apple-app-site-association')).applinks;
+  const aria = '2V636U3DWT.com.aria.mobile';
+  const athletics = '2V636U3DWT.com.stadiora.liftwitharia';
+  const firstAppFor = (path) => details.find(({ paths }) => paths.includes(path))?.appID;
+  assert.equal(firstAppFor('/invites/*'), aria);
+  assert.equal(firstAppFor('/i/*'), aria);
+  assert.deepEqual(details.find(({ appID }) => appID === athletics)?.paths, ['/j/*']);
+  assert.ok(details.find(({ appID }) => appID === aria)?.paths.includes('/j/*'));
+  assert.equal(firstAppFor('/j/*'), athletics);
 });

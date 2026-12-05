@@ -29,5 +29,35 @@
         "D6:57:46:87:60:EB:DA:67:06:A9:07:0D:E8:7A:4E:90:D2:63:FD:12:D9:93:AF:49:45:84:3E:8B:99:95:41:E9"
       ]
     }
+  },
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.fitmg.stadiora",
+      "sha256_cert_fingerprints": [
+        "FE:79:BB:A8:7E:B2:BE:18:8F:B7:D8:24:1D:CC:5D:E8:90:6D:29:58:B2:9F:2A:F4:3E:33:06:9A:13:3C:61:C2"
+      ]
+    }
+  },
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.socceraria.xii",
+      "sha256_cert_fingerprints": [
+        "E2:2B:92:D6:B6:00:21:C9:43:60:29:6F:0C:7C:6B:92:18:F9:C6:80:18:D2:C6:77:2C:BD:D8:DD:E6:60:6B:15"
+      ]
+    }
+  },
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.stadiora.technnis",
+      "sha256_cert_fingerprints": [
+        "64:A9:C1:F8:A5:76:0C:17:E1:A1:F4:56:2C:DD:F3:77:FB:FE:C0:8F:E8:DF:A0:76:60:A4:75:00:15:BC:C3:A4"
+      ]
+    }
   }
 ]
