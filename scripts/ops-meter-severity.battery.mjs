@@ -133,24 +133,24 @@ const BATTERY = [
   },
   {
     id: 'T11', file: TARGET, expect: 'KILL',
-    why: 'Deletes the `scrollIntoView` that puts a meter on screen before it is captured, which is the whole of the fix for Stadiora/Aria#10871. The capture then comes from 3,300-4,400px below a 1000px viewport, exactly as it did before. The defect this restores is not a wrong number, it is a number that is only SOMETIMES wrong -- one uniform capture in fourteen runs -- so the row binds the dependency rather than the symptom. Killed by the `covered` probe reporting `off screen`, which is also why the separate precondition first written into `shoot` was deleted: the probe reaches it first in every case, so no row could ever kill it.',
+    why: 'Deletes the scroll before capture. The current Usage bars start at document y=1193.4–1366.4 at 1440x1000, below the fold; the synthetic bars do not. This exercises the off-screen branch of `covered`, not the historical uniform-capture symptom or its unconfirmed cause.',
     apply: (s) => replaceOnce(s, "  el.scrollIntoView({ block: 'center', inline: 'nearest' });\n", '')
   },
   {
     id: 'T12', file: TARGET, expect: 'KILL',
-    why: 'Keeps the scroll and drops the document-coordinate conversion, so the clip is built from viewport coordinates. The clip is in DOCUMENT coordinates in both capture modes -- the measurement this whole change rests on -- so this aims every capture at whatever sits ~2,800px higher up the page. It is the half of the fix that is invisible in a reading of the diff, and it would have been a silent miscapture rather than a loud one.',
+    why: 'Keeps the scroll and drops the document-coordinate conversion. For a scrolled meter, this aims the document clip higher by the scroll offset, even if `covered` reports an unobstructed viewport hit.',
     apply: (s) => replaceOnce(s,
       'box: { x: t.left + window.scrollX, y: t.top + window.scrollY, width: t.width, height: t.height },',
       'box: { x: t.left, y: t.top, width: t.width, height: t.height },')
   },
   {
     id: 'T13', file: TARGET, expect: 'GREEN',
-    why: 'Puts `captureBeyondViewport: true` back while LEAVING the scroll in place, and must stay green. Published as a green on purpose: the flag is not what fixes #10871, being on screen is, and a kill here would mean the guard had keyed itself to the spelling of the fix rather than to its invariant. It is also the honest reading of the probe -- with the scroll in, both modes returned identical pixels.',
+    why: 'Puts `captureBeyondViewport: true` back while leaving the scroll in place. The two scrolled modes returned identical pixels for the six current Usage comparisons in #188. A green here exercises both modes without relying on out-of-view capture.',
     apply: (s) => replaceOnce(s, 'captureBeyondViewport: false, clip }', 'captureBeyondViewport: true, clip }')
   },
   {
     id: 'T14', file: TARGET, expect: 'KILL',
-    why: 'Scrolls each meter to the TOP of the viewport rather than its centre, which is where the sticky headers at aria.css:239 and :382 sit. Binds the occlusion check: centring is not decoration, it is what holds the capture clear of the page chrome, and with nothing asserting it the sweep could measure a sticky header and report it as a bar.',
+    why: 'Attempts to align the meter with the viewport top instead of centring it, so the probe can name a sticky header if it intersects a sample point. This tests the early hit-test diagnostic, not whether the subsequent pixel assertions would silently accept an occluder. The start-aligned variant with the probe bypassed passed all 13 assertions on #188; it is not evidence that the screenshot contained a header.',
     apply: (s) => replaceOnce(s, "el.scrollIntoView({ block: 'center', inline: 'nearest' });",
       "el.scrollIntoView({ block: 'start', inline: 'nearest' });")
   },
