@@ -85,8 +85,12 @@ test('404.html carries every element the landing script drives, and shows not-fo
 
 test('iOS invite links stay with Run with Aria and team links prefer Athletics', () => {
   const { details } = JSON.parse(read('.well-known/apple-app-site-association')).applinks;
-  const aria = details.find(({ appID }) => appID === '2V636U3DWT.com.aria.mobile');
-  assert.ok(aria?.paths.includes('/invites/*') && aria.paths.includes('/i/*'));
-  assert.ok(aria.paths.includes('/j/*'));
-  assert.equal(details.find(({ paths }) => paths.includes('/j/*'))?.appID, '2V636U3DWT.com.stadiora.liftwitharia');
+  const aria = '2V636U3DWT.com.aria.mobile';
+  const athletics = '2V636U3DWT.com.stadiora.liftwitharia';
+  const firstAppFor = (path) => details.find(({ paths }) => paths.includes(path))?.appID;
+  assert.equal(firstAppFor('/invites/*'), aria);
+  assert.equal(firstAppFor('/i/*'), aria);
+  assert.deepEqual(details.find(({ appID }) => appID === athletics)?.paths, ['/j/*']);
+  assert.ok(details.find(({ appID }) => appID === aria)?.paths.includes('/j/*'));
+  assert.equal(firstAppFor('/j/*'), athletics);
 });
