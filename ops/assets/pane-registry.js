@@ -15,9 +15,9 @@
    scripts/ops-shell-pane-v2.test.mjs asserts the pairing across every page in
    ops/ so that a missing tag is caught here rather than in production.
 
-   Public surface: window.OpsPaneRegistry = { PANES, GROUPS, WAVES, RANGES,
-   SCOPES, ENVS, maskContactDetails }. Everything on it is read-only by
-   convention; nothing mutates it. */
+   Public surface: window.OpsPaneRegistry = { PANES, GROUPS, DESTINATIONS,
+   panesOf, WAVES, RANGES, SCOPES, ENVS, maskContactDetails }. Everything on it
+   is read-only by convention; nothing mutates it. */
 (function (global) {
   'use strict';
 
@@ -29,12 +29,40 @@
      filterNote shown in the filter bar for a control a built pane cannot yet
                 honour, so the absence is stated rather than faked
      roles      roles allowed to open the pane at all, omitted means everyone
-     railId     the id this pane answers to in the v2 rail, which assets/aria.js
-                declares and this file cannot edit. It is written out per pane
-                rather than derived because one of them differs from the key
-                here (evals answers to quality), and a rule with an exception is
-                a lookup table wearing a disguise. scripts/ops-shell-pane-v2.test.mjs checks every one of
-                them against aria.js's own list, so the pair cannot drift.
+     destination the one of five places this pane lives under: today, growth,
+                health, money or ai, or null for a pane the navigation does not
+                carry (the users lookup is reached from the header search and
+                Settings from the avatar menu). The rail and the phone bar draw
+                the five; a pane page highlights its destination and lists its
+                siblings in a row under the title. assets/aria.js declares the
+                five itself and this file cannot edit it, so
+                scripts/ops-shell-pane-v2.test.mjs checks every value here
+                against what aria.js drew, and the pair cannot drift.
+     datedHead  the pane writes its own line under the title (a date and when
+                it last read) instead of the one-line question the others show
+     plainHead  the title stands alone: no line under it at all. The question
+                stays here for the places that print it, such as the card a
+                pane that is not built yet draws and the tour
+     subnav     false on a destination's home that links to its other pages from
+                its own cards, so no row of siblings is drawn above them. The
+                destination's other pages still draw the row, home first
+     legacy     { to, carry }: this pane's file used to be another pane's, so a
+                link to it that carries one of the `carry` parameters was made
+                for the pane named in `to`. The shell hands it on, parameters
+                included, before it asks for a session or draws anything, so
+                the old link keeps the window it was written for instead of
+                landing on a page that has no such control
+     scopeInPane the pane draws the App control itself, inside its own form, so
+                the shell draws no App segment for it. The shell still does
+                everything else `scope` means: it reads the querystring, writes
+                a change back, carries the selection on links to the pane, and
+                fires ops:filters. Where the control is drawn is the pane's
+                business; whether a deep link or a hand-off from another pane
+                keeps its App selection is not.
+     heading    the title drawn in the top bar, where it is not the label. The
+                three Aria AI pages share one title and are told apart by the
+                row of tabs under it, which wears the labels
+     headIcon   an icon drawn beside that title
 
      A pane that has been built declares only the filters its own reads can act
      on. A control that changes nothing is worse than no control: picking
@@ -79,18 +107,19 @@
 
   var PANES = {
     overview: {
-      file: 'index.html', icon: 'overview', label: 'Overview', group: 'Right now',
-      railId: 'overview',
-      question: 'Are people using it, is it working, is anything urgent?',
-      /* Everything Overview draws today is the state of things right now,
-         across every app, in production. None of the three controls can be
-         carried into the read that answers it. */
-      wave: 'W2', scope: false, range: false, env: false,
-      filterNote: 'App, range and environment filters do not apply here yet'
+      file: 'index.html', icon: 'overview', label: 'Today', group: 'Right now',
+      destination: 'today', datedHead: true,
+      question: 'Is anything urgent, and are people using it?',
+      /* Everything Today draws is the state of things right now, across every
+         app, in production. None of the three controls can be carried into the
+         read that answers it, and a page that says so in a banner is a page
+         with something to apologise for: there is no control, so there is no
+         note either. */
+      wave: 'W2', scope: false, range: false, env: false
     },
     jobs: {
       file: 'jobs-live.html', icon: 'live', label: 'Happening now', group: 'Right now',
-      railId: 'jobs',
+      destination: 'health',
       question: 'What is Aria working on, and is anything stuck?',
       /* The pane now reads GET /api/ops/jobs, and none of the three controls
          survives the change either. The job lifecycle record is keyed by job
@@ -107,7 +136,7 @@
     },
     history: {
       file: 'run-history.html', icon: 'history', label: 'What happened', group: 'Right now',
-      railId: 'history',
+      destination: 'health',
       question: 'Why did this fail, and is it happening to other people?',
       /* The window is real: the route counts and lists over it, and every
          figure on the pane is labelled with it. The app and environment
@@ -128,8 +157,25 @@
         'outcome are the narrowings — both are on the pane'
     },
     alerts: {
-      file: 'alerts.html', icon: 'alerts', label: 'Problems', group: 'Right now',
-      railId: 'alerts',
+      file: 'alerts.html', icon: 'pulse', label: 'Health', group: 'Right now',
+      destination: 'health', datedHead: true, subnav: false,
+      /* Until Health took this file, alerts.html was Problems, and the window
+         was the one thing a link to it could say: ?range=open, 7d or 30d. Those
+         links are in bookmarks, chat and old alert messages, and Health draws
+         nothing a window could narrow, so a link that still names one goes to
+         Problems with it. A bare alerts.html is Health. */
+      legacy: { to: 'problems', carry: ['range'] },
+      question: 'Is anything wrong, and is Aria keeping up?',
+      /* Health reads the present and the last day, and nothing it draws can be
+         narrowed: the window is part of each figure's name. So no control, and
+         so no note about one. The deeper pages below carry their own windows.
+         No row of sibling pages either: the cards link to them, and each of
+         them has the row back. */
+      wave: 'W2', scope: false, range: false, env: false
+    },
+    problems: {
+      file: 'problems.html', icon: 'alerts', label: 'Problems', group: 'Right now',
+      destination: 'health', plainHead: true,
       question: 'What needs a person right now, and who is on it?',
       /* The window is real: it is applied to the problems that were read, and
          the count line under the list says so. The environment is not, because
@@ -139,7 +185,7 @@
     },
     wearables: {
       file: 'wearables.html', icon: 'wearables', label: 'Wearable sync', group: 'Right now',
-      railId: 'wearables',
+      destination: 'health',
       question: 'Is wearable data arriving, and which provider is failing?',
       /* A sync run carries the app that sent it, or none when the server
          started it, and never Mobile or Coaches Web, so the registry's App
@@ -150,42 +196,59 @@
       filterNote: 'Sync runs are production only; App and Window are the pane\'s own controls'
     },
     analytics: {
-      file: 'analytics.html', icon: 'analytics', label: 'People and usage', group: 'How we are doing',
-      railId: 'analytics',
+      file: 'analytics.html', icon: 'analytics', label: 'Growth', group: 'How we are doing',
+      destination: 'growth', datedHead: true,
       question: 'Who is using the app, and is that growing?',
-      /* Custom is deliberately not offered, for the same reason as Cloud costs
-         below and one that bites harder here. This bar carries a range name and
-         nothing else, so a custom window reaches the usage API with no start and
-         no end. That route does not refuse it: it answers over the widest window
-         retention allows. Left in the list it would draw confident figures for a
-         window the operator never chose, with nothing on screen saying so, which
-         is worse than the cost pane's honest failure card. It comes back when
-         this bar grows date controls to fill it. */
-      wave: 'W3', scope: true, range: ['7d', '14d', '30d', '90d'], rangeDefault: '30d', env: true
+      /* Growth draws one week of production, across both apps, and says which
+         week. None of the three controls can honestly move it: the people and
+         the daily lines are the last seven whole UTC days, the comings back are
+         whole signup weeks over the last thirty, and the figure at the top is
+         the platform's own distinct count. A bar that offers a window the page
+         then ignores is the failure this registry exists to prevent, so the bar
+         is absent. Every control the old People and usage page had is on Usage
+         detail, which this page links to. */
+      wave: 'W3', scope: false, range: false, env: false
     },
     spend: {
-      file: 'spend.html', icon: 'spend', label: 'Cloud costs', group: 'How we are doing',
-      railId: 'spend',
-      question: 'What are we paying for, and is anything unusual?',
-      /* Custom is deliberately not offered. This bar carries a range name and
-         nothing else, so a custom window arrives at the cost API with no start
-         and no end, and that route refuses it (ops_cost_range_unsupported)
-         rather than inventing bounds. Left in the list it would be a selectable
-         option whose only outcome is a failure card with a retry that cannot
-         succeed. It comes back when this bar grows date controls to fill it. */
-      wave: 'W3', scope: false, scopeNote: 'Scope filter not applicable',
-      range: ['month', 'last-month', '3m', '12m'], env: false
+      file: 'spend.html', icon: 'spend', label: 'Money', group: 'How we are doing',
+      destination: 'money', datedHead: true,
+      question: 'What are we paying for, and how does it compare with last month?',
+      /* No control from the shell's bar applies, and none is drawn. Cloud spend
+         is billed per piece of infrastructure, so there is no app scope to
+         offer; the bill is one production figure, so there is no environment;
+         and the window is a month, which the shell's range names cannot say.
+         The pane draws its own month picker in the shared bar instead, and
+         offers exactly the four windows the cost route answers (this month,
+         last month, 3 months, 12 months). Custom is not among them because
+         that route refuses it (ops_cost_range_unsupported) rather than
+         inventing bounds. */
+      wave: 'W3', scope: false, range: false, env: false
+    },
+    delivery: {
+      file: 'delivery.html', icon: 'spark', label: 'Delivery', group: 'How we are doing',
+      destination: 'ai', datedHead: true, heading: 'Aria AI', headIcon: 'spark',
+      question: 'Is Aria getting its work done, and what does it cost?',
+      /* Everything here is the last day, the last week and this month of
+         what Aria ran, across every app, in production. None of the three
+         controls reaches the reads that answer it, so there is no control and
+         no note about one. */
+      wave: 'W3', scope: false, range: false, env: false
+    },
+    review: {
+      file: 'review.html', icon: 'person', label: 'Human review', group: 'How we are doing',
+      destination: 'ai', heading: 'Aria AI', headIcon: 'spark', plainHead: true,
+      question: 'Which answers need a person to rate them or settle a disagreement?',
+      wave: 'W3', scope: false, range: false, env: false, roles: ['owner', 'operator', 'viewer']
     },
     evals: {
-      file: 'evaluations.html', icon: 'eval', label: 'Aria quality', group: 'How we are doing',
-      railId: 'quality',
-      question: 'Can I validate dataset declarations or quarantine evidence?',
-      wave: 'W3', scope: false, range: false, env: false, roles: ['owner', 'operator', 'viewer'],
-      filterNote: 'These actions use supplied declarations or evidence, not app, date or environment filters'
+      file: 'evaluations.html', icon: 'eval', label: 'More', group: 'How we are doing',
+      destination: 'ai', heading: 'Aria AI', headIcon: 'spark',
+      question: 'Where do I run scenarios, and check datasets and evidence?',
+      wave: 'W3', scope: false, range: false, env: false, roles: ['owner', 'operator', 'viewer']
     },
     releases: {
       file: 'releases.html', icon: 'release', label: 'App releases', group: 'Apps and people',
-      railId: 'releases',
+      destination: 'growth',
       question: 'Which app version is where, and is the newest one healthy?',
       /* No range. Every figure on this pane is the current state of a store
          track: ops_release_snapshots is upserted per track, so it holds what is
@@ -197,21 +260,63 @@
       wave: 'W4', scope: false, range: false, env: false,
       filterNote: 'Store tracks are current state, so there is no window to choose'
     },
+    usage: {
+      file: 'usage.html', icon: 'analytics', label: 'Usage detail', group: 'How we are doing',
+      destination: 'growth',
+      question: 'What does usage look like in a window I choose, for one app?',
+      /* Custom is deliberately not offered, for the same reason as Cloud costs
+         below and one that bites harder here. This bar carries a range name and
+         nothing else, so a custom window reaches the usage API with no start and
+         no end. That route does not refuse it: it answers over the widest window
+         retention allows. Left in the list it would draw confident figures for a
+         window the operator never chose, with nothing on screen saying so, which
+         is worse than the cost pane's honest failure card. It comes back when
+         this bar grows date controls to fill it. */
+      wave: 'W3', scope: true, range: ['7d', '14d', '30d', '90d'], rangeDefault: '30d', env: true
+    },
+    schools: {
+      file: 'schools.html', icon: 'users', label: 'Schools', group: 'Apps and people',
+      destination: 'growth',
+      question: 'Which schools are live in the app, and who runs each one?',
+      wave: 'W4', scope: false, range: false, env: false
+    },
     users: {
       file: 'users.html', icon: 'users', label: 'Look up a user', group: 'Apps and people',
-      railId: 'users',
+      destination: null, datedHead: true,
       question: 'What is going on with this one account?',
-      wave: 'W4', scope: true, range: false, env: false
+      wave: 'W4', scope: true, scopeInPane: true, range: false, env: false
     },
     settings: {
       file: 'settings.html', icon: 'settings', label: 'Settings', group: 'Apps and people',
-      railId: 'settings',
+      destination: null,
       question: 'Who can get in, what do we keep, and for how long?',
       wave: 'W5', scope: false, range: false, env: false, roles: ['owner']
     }
   };
 
   var GROUPS = ['Right now', 'How we are doing', 'Apps and people'];
+
+  /* The five places the navigation offers, in order. `home` is the pane a
+     destination opens on, and a destination's other panes follow it in the
+     order PANES declares them. */
+  var DESTINATIONS = [
+    { id: 'today',  label: 'Today',   home: 'overview' },
+    { id: 'growth', label: 'Growth',  home: 'analytics' },
+    { id: 'health', label: 'Health',  home: 'alerts' },
+    { id: 'money',  label: 'Money',   home: 'spend' },
+    { id: 'ai',     label: 'Aria AI', home: 'delivery' }
+  ];
+
+  /* The panes under one destination, home first. A destination with a single
+     pane has nothing to list. */
+  function panesOf(destinationId) {
+    var home = null;
+    DESTINATIONS.forEach(function (d) { if (d.id === destinationId) home = d.home; });
+    var ids = Object.keys(PANES).filter(function (id) {
+      return PANES[id].destination === destinationId && id !== home;
+    });
+    return home ? [home].concat(ids) : ids;
+  }
 
   var SCOPES = [
     { v: 'all', l: 'All' },
@@ -238,6 +343,8 @@
   global.OpsPaneRegistry = {
     PANES: PANES,
     GROUPS: GROUPS,
+    DESTINATIONS: DESTINATIONS,
+    panesOf: panesOf,
     WAVES: WAVES,
     RANGES: RANGES,
     SCOPES: SCOPES,

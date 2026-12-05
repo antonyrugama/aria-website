@@ -237,43 +237,52 @@ test('no pane offers a custom range, because no bar on this dashboard can supply
 
 /* ============================ registry meets rail ====================== */
 
-test('every pane the registry names is on the rail, at the href and label it gave', async () => {
+test('every destination the registry names is on the rail and the phone bar, at the href and label it gave', async () => {
   const { doc, registry } = await bootPane('overview', { definePane: () => {} });
-  const rail = doc.getElementById('rail');
-  const items = rail.querySelectorAll('.nav-item');
 
-  const railed = Object.keys(registry.PANES).filter((id) => registry.PANES[id].railId);
-  assert.equal(items.length, railed.length,
-    'the rail and the registry disagree about how many panes there are');
+  assert.equal(registry.DESTINATIONS.length, 5, 'the registry no longer names five destinations');
+  for (const [surface, cls] of [['rail', '.nav-item'], ['bottomNav', '.tab-item']]) {
+    const items = doc.getElementById(surface).querySelectorAll(cls);
+    assert.equal(items.length, registry.DESTINATIONS.length,
+      surface + ' and the registry disagree about how many destinations there are');
 
-  for (const id of railed) {
-    const pane = registry.PANES[id];
-    const matches = items.filter((a) => (a.getAttribute('href') || '').split('?')[0] === pane.file);
-    assert.equal(matches.length, 1,
-      'the rail has ' + matches.length + ' items for ' + pane.file + ', expected exactly one');
-    assert.equal(matches[0].getAttribute('data-rail-id'), pane.railId,
-      pane.file + ' was stamped with the wrong rail id, so its badge would land elsewhere');
-    assert.match(allText(matches[0]), new RegExp(pane.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
-      pane.file + ' is on the rail under a different name than the registry gives it');
+    for (const dest of registry.DESTINATIONS) {
+      const home = registry.PANES[dest.home];
+      const matches = items.filter((a) => a.getAttribute('data-destination') === dest.id);
+      assert.equal(matches.length, 1, surface + ' has ' + matches.length + ' items for ' + dest.id);
+      assert.equal((matches[0].getAttribute('href') || '').split('?')[0], home.file,
+        dest.id + ' on the ' + surface + ' does not open on ' + dest.home);
+      assert.equal(matches[0].getAttribute('data-badge-key'), dest.home,
+        dest.id + ' is stamped with the wrong key, so a count for ' + dest.home + ' would land elsewhere');
+      assert.equal(allText(matches[0].querySelector('.nav-label')), dest.label,
+        dest.id + ' is on the ' + surface + ' under a different name than the registry gives it');
+    }
   }
 });
 
-test('every railId the registry gives is an id aria.js actually has', async () => {
+test('every destination a pane declares is one aria.js drew, and a pane that declares none marks nothing', async () => {
   const registry = registryOnly();
-  const railed = Object.keys(registry.PANES).filter((id) => registry.PANES[id].railId);
+  const ids = registry.DESTINATIONS.map((d) => d.id);
 
-  /* aria.js keeps its own list of rail items and this file cannot edit it, so
-     the pairing is checked through the one thing aria.js does with an id:
-     it marks that item as the current page. An id aria.js does not have marks
+  /* aria.js declares the five itself and this file cannot edit it, so the
+     pairing is checked through the one thing aria.js does with an id: it marks
+     that destination as the current page. An id aria.js does not have marks
      nothing, which is a rail with no "you are here" on it. */
-  for (const id of railed) {
-    const { doc } = await bootPane(id, {
-      file: registry.PANES[id].file, definePane: () => {},
-    });
-    const current = doc.getElementById('rail').querySelectorAll('[aria-current]');
-    assert.equal(current.length, 1,
-      id + ' has railId "' + registry.PANES[id].railId
-      + '", which aria.js does not know: ' + current.length + ' items marked current');
+  for (const id of Object.keys(registry.PANES)) {
+    const pane = registry.PANES[id];
+    const { doc } = await bootPane(id, { file: pane.file, definePane: () => {} });
+    for (const surface of ['rail', 'bottomNav']) {
+      const current = doc.getElementById(surface).querySelectorAll('[aria-current]');
+      if (pane.destination === null) {
+        assert.equal(current.length, 0, id + ' belongs to no destination, yet ' + surface + ' marked one current');
+        continue;
+      }
+      assert.ok(ids.indexOf(pane.destination) !== -1, id + ' names a destination the registry does not: ' + pane.destination);
+      assert.equal(current.length, 1,
+        id + ' has destination "' + pane.destination + '", which aria.js does not know: '
+        + current.length + ' items marked current on the ' + surface);
+      assert.equal(current[0].getAttribute('data-destination'), pane.destination);
+    }
   }
 
   /* The other direction, so the check above cannot pass by aria.js marking
@@ -283,6 +292,66 @@ test('every railId the registry gives is an id aria.js actually has', async () =
   assert.equal(rail.querySelectorAll('[aria-current]').length, 1);
   assert.ok(rail.querySelectorAll('.nav-item').length > 1,
     'the rail has one item, so "marked once" says nothing');
+
+  /* A destination opens on a pane that belongs to it. */
+  for (const dest of registry.DESTINATIONS) {
+    assert.equal(registry.PANES[dest.home].destination, dest.id, dest.id + ' opens on a pane that is not its own');
+  }
+});
+
+test('a pane inside a destination is marked on that destination, not on the one named after it', async () => {
+  const registry = registryOnly();
+  const { doc } = await bootPane('history', { file: registry.PANES.history.file, definePane: () => {} });
+  const current = doc.getElementById('rail').querySelectorAll('[aria-current]');
+  assert.equal(current.length, 1);
+  assert.equal(current[0].getAttribute('data-destination'), 'health',
+    'What happened is a Health page, and the rail did not say so');
+});
+
+/* ============================ the row under the title ================== */
+
+function subnavOf(doc) {
+  const nav = doc.getElementById('subnav');
+  return nav ? nav.querySelectorAll('a') : null;
+}
+
+test('a destination with several pages lists them under the title and marks the one on screen', async () => {
+  const registry = registryOnly();
+  for (const dest of registry.DESTINATIONS) {
+    const ids = registry.panesOf(dest.id);
+    for (const id of ids) {
+      const pane = registry.PANES[id];
+      const { doc } = await bootPane(id, { file: pane.file, definePane: () => {} });
+      const links = subnavOf(doc);
+      if (ids.length < 2) {
+        assert.equal(links, null, dest.id + ' has a single page and drew a row for it');
+        continue;
+      }
+      /* A pane that declares `subnav: false` is a destination's home that
+         reaches its siblings through its own cards. The row still appears on
+         every other page of the destination. */
+      if (pane.subnav === false) {
+        assert.equal(links, null, id + ' declares subnav:false and drew a row anyway');
+        continue;
+      }
+      assert.ok(links, id + ' belongs to ' + dest.id + ', which has ' + ids.length + ' pages, and drew no row');
+      assert.deepEqual(Array.from(links.map((a) => a.getAttribute('data-badge-key'))), Array.from(ids),
+        id + ': the row does not list the destination\'s pages, home first');
+      assert.deepEqual(Array.from(links.map((a) => allText(a))), Array.from(ids.map((p) => registry.PANES[p].label)));
+      const on = links.filter((a) => a.getAttribute('aria-current') === 'page');
+      assert.equal(on.length, 1, id + ' marked ' + on.length + ' pages current in its own row');
+      assert.equal(on[0].getAttribute('data-badge-key'), id);
+      assert.equal(doc.getElementById('subnav').getAttribute('aria-label'), dest.label + ' pages');
+    }
+  }
+});
+
+test('a pane that belongs to no destination has no row under its title', async () => {
+  for (const id of ['users', 'settings']) {
+    const { doc, registry } = await bootPane(id, { file: id + '.html', definePane: () => {} });
+    assert.equal(registry.PANES[id].destination, null);
+    assert.equal(doc.getElementById('subnav'), null, id + ' drew a row of pages that are not its own');
+  }
 });
 
 test('the pane being viewed is the one marked current, and it is marked once', async () => {
@@ -320,8 +389,13 @@ test('a pane is offered exactly the filters it declared, and never one more', as
     const { doc } = await bootPane(id, { file: pane.file, definePane: () => {} });
     const drawn = controlsOn(doc);
 
-    assert.equal(drawn.app, pane.scope ? 1 : 0,
-      id + (pane.scope ? ' lost its App control' : ' grew an App control it cannot honour'));
+    /* `scopeInPane` is a pane that has an App filter and draws it itself: the
+       shell still reads, persists and hands it on (the next two tests), and
+       draws nothing, because a second control would be two answers to one
+       question. */
+    const shellDraws = pane.scope && !pane.scopeInPane;
+    assert.equal(drawn.app, shellDraws ? 1 : 0,
+      id + (shellDraws ? ' lost its App control' : ' grew an App control it cannot honour'));
     assert.equal(drawn.range, pane.range ? 1 : 0,
       id + (pane.range ? ' lost its Range control' : ' grew a Range control it cannot honour'));
     assert.equal(drawn.env, pane.env ? 1 : 0,
@@ -442,15 +516,24 @@ test('the filter note wraps, and takes the geometry of the control it stands in 
   assert.deepEqual(Object.keys(seen).sort(), ['dark1440', 'dark375', 'light1440', 'light375']);
 });
 
-test('Overview offers no control at all and states the absence instead', async () => {
-  const { doc } = await bootPane('overview', { definePane: () => {} });
-  const drawn = controlsOn(doc);
-  assert.equal(drawn.present, true, 'the bar vanished, so the absence is unstated');
-  assert.deepEqual([drawn.app, drawn.range, drawn.env], [0, 0, 0]);
-  assert.equal(doc.querySelector('.filters').querySelectorAll('select').length, 0);
-  assert.equal(doc.querySelector('.filters').querySelectorAll('button').length, 0);
+test('Today draws no filter bar at all, rather than a bar that apologises for its absence', async () => {
+  const { doc, registry } = await bootPane('overview', { definePane: () => {} });
+  const pane = registry.PANES.overview;
+  assert.deepEqual([pane.scope, pane.range, pane.env], [false, false, false]);
+  assert.ok(!pane.scopeNote && !pane.filterNote, 'Today declares a note, so the bar is owed');
+  assert.equal(controlsOn(doc).present, false, 'Today drew a filter bar with nothing in it');
+
+  /* The other direction: a pane that does declare a note still states it, so
+     the check above cannot pass by the bar being gone everywhere. */
+  const noted = Object.keys(registry.PANES).filter((id) => {
+    const p = registry.PANES[id];
+    return !p.scope && !p.range && !p.env && (p.scopeNote || p.filterNote);
+  });
+  assert.ok(noted.length >= 1, 'no pane states an absence any more, so this half proves nothing');
+  const { doc: other } = await bootPane(noted[0], { file: registry.PANES[noted[0]].file, definePane: () => {} });
+  const drawn = controlsOn(other);
+  assert.equal(drawn.present, true, noted[0] + ' lost the bar that states its absence');
   assert.equal(drawn.notes.length, 1);
-  assert.match(drawn.notes[0], /do not apply here yet/);
 });
 
 test('the range control starts on the pane default, not on the first option', async () => {
@@ -471,10 +554,10 @@ test('the range control starts on the pane default, not on the first option', as
 
 test('a range the pane does not offer is refused rather than accepted from the URL', async () => {
   const registry = registryOnly();
-  const pane = registry.PANES.analytics;
-  const { shell } = await bootPane('analytics', {
-    file: 'analytics.html',
-    href: 'https://ops.example.invalid/ops/analytics.html?range=custom',
+  const pane = registry.PANES.usage;
+  const { shell } = await bootPane('usage', {
+    file: 'usage.html',
+    href: 'https://ops.example.invalid/ops/usage.html?range=custom',
     definePane: () => {},
   });
   assert.equal(shell.filters().range, pane.rangeDefault || pane.range[0],
@@ -483,9 +566,9 @@ test('a range the pane does not offer is refused rather than accepted from the U
 
 test('a link to another pane carries only the filters that pane has', async () => {
   const registry = registryOnly();
-  const { shell } = await bootPane('analytics', {
-    file: 'analytics.html',
-    href: 'https://ops.example.invalid/ops/analytics.html?range=30d&env=staging&scope=aria',
+  const { shell } = await bootPane('usage', {
+    file: 'usage.html',
+    href: 'https://ops.example.invalid/ops/usage.html?range=30d&env=staging&scope=aria',
     definePane: () => {},
   });
 
@@ -521,6 +604,55 @@ test('a link to another pane carries only the filters that pane has', async () =
   }
 });
 
+/* Round 1, finding 1. Whether the shell DRAWS the App control and whether it
+   READS, WRITES and CARRIES the App are different questions. A pane that draws
+   its own control (`scopeInPane`) must still be a pane with an App filter, or a
+   link to it loses the App on the way in. */
+test('an App chosen on one pane reaches a pane that draws its own App control', async () => {
+  const registry = registryOnly();
+  const query = (href) => new URLSearchParams((href.split('?')[1] || ''));
+  const own = Object.keys(registry.PANES).filter((id) => registry.PANES[id].scopeInPane);
+  assert.ok(own.length >= 1, 'no pane draws its own App control, so this proves nothing');
+
+  const { shell } = await bootPane('usage', {
+    file: 'usage.html',
+    href: 'https://ops.example.invalid/ops/usage.html?scope=coaches',
+    definePane: () => {},
+  });
+  for (const id of own) {
+    assert.equal(registry.PANES[id].scope, true, id + ' draws its own App control but told the shell it has none');
+    assert.equal(query(shell.paneHref(id)).get('scope'), 'coaches',
+      'a link to ' + id + ' dropped the App the operator was looking at');
+  }
+});
+
+test('a pane that draws its own App control still has the address read and written for it', async () => {
+  const registry = registryOnly();
+  for (const id of Object.keys(registry.PANES).filter((p) => registry.PANES[p].scopeInPane)) {
+    const pane = registry.PANES[id];
+    const { shell, window } = await bootPane(id, {
+      file: pane.file,
+      href: 'https://ops.example.invalid/ops/' + pane.file + '?scope=coaches',
+      definePane: () => {},
+    });
+    assert.equal(shell.filters().scope, 'coaches', id + ' ignored ?scope= because it draws its own control');
+
+    const before = window.history.entries.length;
+    assert.equal(shell.setScope('mobile'), true, id + ' refused a change from its own control');
+    assert.equal(shell.filters().scope, 'mobile');
+    assert.equal(window.history.entries.length, before + 1);
+    assert.match(window.history.entries[before], /scope=mobile/);
+    assert.equal(shell.setScope('mobile'), false, 'an unchanged App was reported as a change');
+    assert.equal(shell.setScope('aria'), false, 'a value that is not an App was accepted');
+    assert.equal(shell.filters().scope, 'mobile');
+  }
+
+  /* A pane with no App filter has nothing for setScope to change. */
+  const { shell } = await bootPane('history', { file: registry.PANES.history.file, definePane: () => {} });
+  assert.equal(registry.PANES.history.scope, false);
+  assert.equal(shell.setScope('coaches'), false, 'a pane with no App filter accepted one');
+});
+
 /* =========================== the pane's own controls ==================== */
 
 /* The children of the filter bar, as class names in document order. Order is
@@ -533,8 +665,8 @@ function barOrder(doc) {
 }
 
 test("a pane's own control lands in the shared bar, before the notes", async () => {
-  const { doc } = await bootPane('alerts', {
-    file: 'alerts.html',
+  const { doc } = await bootPane('problems', {
+    file: 'problems.html',
     definePane: (content, pane, shell) => {
       shell.paneFilters([shell.h('span', { className: 'filter-label', text: 'Severity' })]);
     },
@@ -557,8 +689,8 @@ test("a pane's own control lands in the shared bar, before the notes", async () 
 
 test('a pane that renders its controls again replaces them rather than adding more', async () => {
   let shellRef = null;
-  const { doc } = await bootPane('alerts', {
-    file: 'alerts.html',
+  const { doc } = await bootPane('problems', {
+    file: 'problems.html',
     definePane: (content, pane, shell) => {
       shellRef = shell;
       shell.paneFilters([shell.h('div', { className: 'seg', text: 'first' })]);
@@ -659,30 +791,35 @@ test('a role without access gets a named refusal, and one with access gets the p
   }
 });
 
-test('the rail marks a pane this role cannot open, in words as well as in tone', async () => {
+test('the avatar menu marks a pane this role cannot open, in words as well as in tone', async () => {
   const registry = registryOnly();
   const gated = gatedPanes(registry)[0];
   const pane = registry.PANES[gated];
   const outsider = ROLES.find((r) => pane.roles.indexOf(r) === -1);
+  assert.equal(pane.destination, null, 'the gated pane is on the rail now, so this test is looking in the wrong place');
 
   const { doc } = await bootPane('overview', {
     session: { role: outsider }, definePane: () => {},
   });
-  const item = doc.getElementById('rail')
-    .querySelectorAll('[data-rail-id="' + pane.railId + '"]')[0];
-  assert.ok(item, 'the gated pane left the rail');
-  assert.match(allText(item), /locked/, 'the locked pane is marked by colour alone');
-  assert.match(allText(item), new RegExp(pane.roles[0]),
-    'the rail says locked without saying who it is locked to');
+  const items = doc.getElementById('acctMenu').querySelectorAll('[data-badge-key="' + gated + '"]');
+  assert.ok(items.length >= 1, 'the gated pane left the menu');
+  for (const item of items) {
+    assert.match(allText(item), /locked/, 'the locked pane is marked by colour alone');
+    assert.match(allText(item), new RegExp(pane.roles[0]),
+      'the menu says locked without saying who it is locked to');
+  }
+  for (const surface of ['rail', 'bottomNav']) {
+    assert.equal(doc.getElementById(surface).querySelectorAll('.nav-badge').length, 0,
+      'the ' + surface + ' wore a lock for a pane it does not carry');
+  }
 
   const open = await bootPane('overview', {
     session: { role: pane.roles[0] }, definePane: () => {},
   });
-  const openItem = open.doc.getElementById('rail')
-    .querySelectorAll('[data-rail-id="' + pane.railId + '"]')[0];
-  assert.doesNotMatch(allText(openItem), /locked/,
-    'a pane this role can open is still marked locked');
-  assert.equal(open.doc.getElementById('rail').querySelectorAll('.nav-badge').length, 0,
+  for (const item of open.doc.getElementById('acctMenu').querySelectorAll('[data-badge-key="' + gated + '"]')) {
+    assert.doesNotMatch(allText(item), /locked/, 'a pane this role can open is still marked locked');
+  }
+  assert.equal(open.doc.querySelectorAll('.nav-badge').length, 0,
     'a badge appeared for a role that is locked out of nothing');
 });
 
@@ -696,6 +833,39 @@ test('a pane with no module on the page says it is not built, and names the wave
   assert.match(content, new RegExp(
     registry.PANES.releases.question.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   ));
+});
+
+/* The line under the title is the pane's question, a dated line the pane writes
+   for itself (`datedHead`), or nothing (`plainHead`). R54 dropped the question
+   from Human review and Problems because the title and the tabs already say
+   where you are; the question stays in the registry for the card a pane with
+   no module draws and for the tour. */
+test('a plain-headed pane draws its title and no line under it, and every other still draws its question', async () => {
+  const registry = registryOnly();
+  const plain = Object.keys(registry.PANES).filter((id) => registry.PANES[id].plainHead);
+  assert.deepEqual(plain.sort(), ['problems', 'review'],
+    'the panes that stand without a line under the title changed; say which ones should');
+
+  for (const id of plain) {
+    const { doc } = await bootPane(id, { file: registry.PANES[id].file, definePane: () => {} });
+    const p = registry.PANES[id];
+    assert.deepEqual(doc.querySelectorAll('h1').map((e) => e.textContent), [p.heading || p.label]);
+    assert.equal(doc.getElementById('pageSub'), null, id + ' drew a line under its title');
+    assert.deepEqual(doc.querySelectorAll('.page-sub'), [],
+      id + ' drew a subtitle that is not the dated slot either');
+    assert.ok(p.question, id + ' lost its question, which the not-built card and the tour print');
+  }
+
+  /* A pane that declares neither flag keeps the one-line question. */
+  const { doc } = await bootPane('releases', { file: 'releases.html', definePane: () => {} });
+  assert.deepEqual(doc.querySelectorAll('.page-sub').map((e) => e.textContent),
+    [registry.PANES.releases.question]);
+});
+
+test('no pane asks for both a dated line and none at all', () => {
+  const both = Object.entries(registryOnly().PANES)
+    .filter(([, p]) => p.datedHead && p.plainHead).map(([id]) => id);
+  assert.deepEqual(both, [], 'datedHead draws a line and plainHead draws none; a pane cannot be both');
 });
 
 test('a pane module that loads after the bootstrap still draws, because parsing is waited for', async () => {
@@ -793,42 +963,75 @@ test('nothing renders before the session resolves', async () => {
 
 /* ============================== rail badges ============================ */
 
-test('the rail carries no count nobody passed, and a count taken away goes away', async () => {
-  const { doc, shell } = await bootPane('overview', { definePane: () => {} });
-  const rail = doc.getElementById('rail');
-  assert.equal(rail.querySelectorAll('.nav-badge').length, 0,
-    'a badge appeared that no pane asked for');
+test('no count appears that nobody passed, and a count taken away goes away, everywhere it was worn', async () => {
+  /* Health is where the count goes, and What is running is one of its pages, so
+     the row under the title wears it as well as the rail and the phone bar. */
+  const registry = registryOnly();
+  const { doc, shell } = await bootPane('jobs', { file: registry.PANES.jobs.file, definePane: () => {} });
+  const worn = () => doc.querySelectorAll('[data-badge-key="alerts"]');
+  assert.equal(doc.querySelectorAll('.nav-badge').length, 0, 'a badge appeared that no pane asked for');
+  assert.equal(worn().length, 3, 'the rail, the phone bar and the row do not all carry the key');
 
   shell.setBadge('alerts', { label: '2', tone: 'hot', description: '2 problems with nobody on them' });
-  const badges = rail.querySelectorAll('.nav-badge');
-  assert.equal(badges.length, 1);
-  assert.equal(badges[0].textContent, '2');
-  const item = rail.querySelectorAll('[data-rail-id="alerts"]')[0];
-  assert.match(allText(item), /2 problems with nobody on them/,
-    'the count is a bare number to a screen reader');
+  assert.equal(doc.querySelectorAll('.nav-badge').length, 3, 'the count did not reach all three places');
+  for (const link of worn()) {
+    assert.equal(link.querySelectorAll('.nav-badge')[0].textContent, '2');
+    assert.match(allText(link), /2 problems with nobody on them/, 'the count is a bare number to a screen reader');
+  }
+  assert.equal(doc.querySelectorAll('.nav-badge').filter((b) => b.parentNode.getAttribute('data-badge-key') !== 'alerts').length, 0,
+    'the count landed on a link that is not Health');
+
+  /* Set again, not stacked. */
+  shell.setBadge('alerts', { label: '3', description: '3 problems' });
+  assert.equal(doc.querySelectorAll('.nav-badge').length, 3, 'a second count was stacked on the first');
+  assert.equal(doc.querySelectorAll('.nav-badge-sr').length, 3);
 
   shell.setBadge('alerts', null);
-  assert.equal(rail.querySelectorAll('.nav-badge').length, 0, 'a stale count survived');
-  assert.equal(rail.querySelectorAll('.nav-badge-sr').length, 0,
-    'the spoken half of a removed count survived');
+  assert.equal(doc.querySelectorAll('.nav-badge').length, 0, 'a stale count survived');
+  assert.equal(doc.querySelectorAll('.nav-badge-sr').length, 0, 'the spoken half of a removed count survived');
 
   shell.setBadge('alerts', { label: '', description: 'nothing' });
-  assert.equal(rail.querySelectorAll('.nav-badge').length, 0,
-    'an empty label was drawn as a badge');
+  assert.equal(doc.querySelectorAll('.nav-badge').length, 0, 'an empty label was drawn as a badge');
 });
 
-test('the account footer comes from the session and is absent when there is none', async () => {
+test('the account comes from the session: a first name in the rail, the whole of it in the menu, none when absent', async () => {
   const signedIn = await bootPane('overview', { definePane: () => {} });
   const foot = signedIn.doc.querySelector('.rail-foot');
   assert.ok(foot, 'a confirmed session drew no account footer');
-  assert.match(allText(foot), /owner@example\.invalid/);
-  assert.match(allText(foot), /Owner/);
+  assert.equal(allText(foot.querySelector('.who-name')), 'Owner');
+  assert.doesNotMatch(allText(foot), /@/, 'the rail footer shows an address');
+  const menu = signedIn.doc.getElementById('acctMenu');
+  assert.match(allText(menu.querySelector('.menu-who')), /owner@example\.invalid/);
+  assert.match(allText(menu.querySelector('.menu-who')), /Owner/);
 
   const anonymous = await bootPane('overview', {
     session: { admin: null }, definePane: () => {},
   });
   assert.equal(anonymous.doc.querySelectorAll('.rail-foot').length, 0,
     'an account footer was invented for a session with no admin on it');
+  assert.equal(anonymous.doc.querySelectorAll('.menu-who').length, 0,
+    'the menu named an account for a session with no admin on it');
+});
+
+/* ============================ the phone bar =========================== */
+
+test('the phone bar is a landmark of its own after the content, and no drawer is left behind', async () => {
+  const { doc } = await bootPane('overview', { matchMedia: { '(max-width: 980px)': true }, definePane: () => {} });
+  const app = doc.getElementById('app');
+  const bar = doc.getElementById('bottomNav');
+  assert.ok(bar, 'the pane shell drew no phone bar');
+  assert.equal(bar.tagName, 'NAV');
+  assert.equal(bar.getAttribute('aria-label'), 'Main');
+  assert.ok(app.children[app.children.length - 1] === bar, 'the phone bar is not the last thing in the app');
+  assert.equal(bar.querySelectorAll('.tab-item').length, 5);
+
+  /* The drawer it replaced: a toggle, a backdrop, and an open state on the rail. */
+  assert.equal(doc.getElementById('railToggle'), null, 'the drawer toggle survived');
+  assert.equal(doc.querySelectorAll('.scrim').length, 0, 'a drawer backdrop survived');
+  assert.equal(doc.getElementById('rail').classList.contains('is-open'), false);
+  assert.equal(doc.getElementById('rail').getAttribute('aria-label'), 'Main');
+  assert.equal(doc.querySelectorAll('nav').filter((n) => n.getAttribute('aria-label') === 'Main').length, 2,
+    'two navigations share a name only if both are the five destinations');
 });
 
 /* ============================ the four states ========================== */
@@ -2312,172 +2515,6 @@ test('the page behind the dialog goes inert and comes back, and the live regions
   }
 });
 
-/* ======================== the rail as a phone drawer ==================== */
-
-/* Below 980px the rail is an overlay, and an overlay is a dialog: it traps
-   focus, closes on Escape, hands focus back to the control that opened it,
-   and takes the rest of the page out of the accessibility tree while it is
-   open. None of that had an assertion (Stadiora/Aria#10352). */
-
-const PHONE = { '(max-width: 980px)': true };
-
-async function openDrawer(options) {
-  const opts = options || {};
-  const dom = await bootPane('overview', {
-    matchMedia: PHONE,
-    definePane: (content, pane, shell) => {
-      content.appendChild(shell.h('button', { type: 'button', id: 'act', text: 'Suspend' }));
-    },
-    ...opts,
-  });
-  dom.shell.announce('ready');
-  dom.shell.toast('check', 'saved');
-
-  const rail = dom.doc.getElementById('rail');
-  const toggle = dom.doc.getElementById('railToggle');
-  assert.ok(rail && toggle, 'the pane shell drew no rail or no toggle for it');
-
-  const seedInert = (el) => { el.inert = false; };
-  dom.body.children.forEach(seedInert);
-  let node = rail;
-  while (node && node !== dom.body && node.parentNode) {
-    node.parentNode.children.forEach(seedInert);
-    node = node.parentNode;
-  }
-
-  if (!opts.leaveClosed) toggle.dispatch('click');
-  return { ...dom, rail, toggle };
-}
-
-test('the phone drawer opens, says so, and puts focus on the first thing in it', async () => {
-  const { doc, body, rail, toggle } = await openDrawer();
-
-  assert.equal(rail.classList.contains('is-open'), true, 'the drawer did not open');
-  assert.equal(toggle.getAttribute('aria-expanded'), 'true', 'the toggle still reads as collapsed');
-  assert.match(toggle.getAttribute('aria-label'), /close/i,
-    'the toggle still offers to open the drawer that is already open');
-  assert.equal(body.children.filter((el) => el.classList.contains('scrim')).length, 1,
-    'the drawer opened without a backdrop');
-  assert.equal(doc.activeElement, rail.querySelector('a'),
-    'the drawer opened without moving focus into itself');
-});
-
-test('the phone drawer closes on Escape and on its own toggle, both times handing focus back', async () => {
-  for (const [how, close] of [
-    ['Escape', ({ doc }) => doc.dispatch('keydown', { key: 'Escape' })],
-    ['the toggle', ({ toggle }) => toggle.dispatch('click')],
-  ]) {
-    const open = await openDrawer();
-    close(open);
-    assert.equal(open.rail.classList.contains('is-open'), false, how + ' left the drawer open');
-    assert.equal(open.toggle.getAttribute('aria-expanded'), 'false', how + ' left the toggle reading as expanded');
-    assert.match(open.toggle.getAttribute('aria-label'), /open/i,
-      how + ' left the toggle offering to close a drawer that is shut');
-    assert.equal(open.body.children.filter((el) => el.classList.contains('scrim')).length, 0,
-      how + ' left the backdrop over the page');
-    assert.equal(open.doc.activeElement, open.toggle,
-      how + ' dropped focus instead of returning it to the toggle');
-    assert.equal(open.doc.listenerCount('keydown'), 0, how + ' left the drawer key handler on the document');
-    assert.equal(open.doc.listenerCount('focusin'), 0, how + ' left the drawer focus handler on the document');
-  }
-});
-
-test('focus cannot walk out of the open phone drawer, in either direction', async () => {
-  const { doc, rail, toggle } = await openDrawer();
-  const items = rail.querySelectorAll('a, button');
-  assert.ok(items.length >= 3, 'the rail has too few items to trap anything');
-  const first = items[0];
-  const last = items[items.length - 1];
-
-  last.focus();
-  doc.dispatch('keydown', { key: 'Tab' });
-  assert.equal(doc.activeElement, first, 'Tab off the last rail item left the drawer');
-  first.focus();
-  doc.dispatch('keydown', { key: 'Tab', shiftKey: true });
-  assert.equal(doc.activeElement, last, 'shift+Tab off the first rail item left the drawer');
-
-  toggle.focus();
-  doc.dispatch('focusin', { target: toggle });
-  assert.equal(doc.activeElement, first,
-    'focus landing outside the drawer was left there, so the trap only holds for Tab');
-});
-
-test('the page behind the phone drawer goes inert and comes back, and the live regions never do', async () => {
-  const { doc, body, rail } = await openDrawer();
-  const live = body.children.filter((el) => el.getAttribute('aria-live'))[0];
-  const toasts = body.children.filter((el) => el.classList.contains('toast-host'))[0];
-  const scrim = body.children.filter((el) => el.classList.contains('scrim'))[0];
-  assert.ok(live && toasts && scrim, 'the drawer opened without the hosts this exclusion is about');
-
-  /* Everything that is not the rail, at every level up to the body — the rail
-     is inside the app wrapper, so a list of body children would inert the
-     rail's own ancestor and take the drawer with it. */
-  const hidden = [];
-  const ancestors = [];
-  let node = rail;
-  while (node && node !== body && node.parentNode) {
-    for (const sib of node.parentNode.children) if (sib !== node) hidden.push(sib);
-    node = node.parentNode;
-    if (node !== body) ancestors.push(node);
-  }
-  const expected = hidden.filter((el) => el !== scrim && el !== live && el !== toasts);
-  assert.ok(expected.length >= 1, 'nothing sits behind the drawer, so inerting it proves nothing');
-  assert.ok(expected.indexOf(rail.parentNode.children.filter((el) => el !== rail)[0]) !== -1,
-    "the rail's own sibling is not among what went inert, so the walk never left the body's children");
-  assert.ok(ancestors.length >= 1, 'the rail is a body child here, so the ancestor case is untested');
-
-  /* Both ends of the walk, not just the near one. The skip link is a body
-     child and the rail is two levels down, so a walk that stops at the rail's
-     own siblings leaves the first thing on the page reachable. */
-  const skip = body.children.filter((el) => el.classList.contains('skip'))[0];
-  assert.ok(skip, 'this page has no skip link, so the far end of the walk is untested');
-  assert.ok(expected.indexOf(skip) !== -1,
-    'the skip link is not among what went inert, so the walk stopped at the rail\'s own level');
-
-  for (const el of expected) {
-    assert.equal(el.getAttribute('aria-hidden'), 'true', 'the page behind the drawer is still exposed');
-    assert.equal(el.inert, true, 'the page behind the drawer is still reachable by a pointer');
-  }
-  assert.equal(rail.getAttribute('aria-hidden'), null, 'the drawer inerted itself');
-  /* The other half of the same walk: inerting an ancestor of the rail would
-     inert the rail with it, and the drawer would open already dead. */
-  for (const el of ancestors) {
-    assert.equal(el.getAttribute('aria-hidden'), null, 'an ancestor of the rail was hidden, taking the drawer with it');
-    assert.equal(el.inert, false, 'an ancestor of the rail was inerted, taking the drawer with it');
-  }
-  for (const el of [live, toasts, scrim]) {
-    assert.equal(el.getAttribute('aria-hidden'), null,
-      'a live region or the backdrop was hidden from assistive tech while the drawer was open');
-    assert.notEqual(el.inert, true, 'a live region or the backdrop was inerted while the drawer was open');
-  }
-
-  doc.dispatch('keydown', { key: 'Escape' });
-  for (const el of expected) {
-    assert.equal(el.getAttribute('aria-hidden'), null, 'the page stayed hidden after the drawer closed');
-    assert.equal(el.inert, false, 'the page stayed inert after the drawer closed');
-  }
-});
-
-test('growing past the breakpoint closes the drawer, and does not snatch focus to do it', async () => {
-  const { doc, body, window, rail, toggle } = await openDrawer();
-  const inside = rail.querySelector('a');
-  assert.equal(doc.activeElement, inside, 'the drawer did not open onto its first item');
-
-  /* The overlay becomes a permanent column again, at which point trapping
-     focus in it would be the bug. Nothing about that is a reason to move the
-     operator's focus to the toggle. */
-  const mq = window.media.filter((m) => m.media === '(max-width: 980px)')[0];
-  assert.ok(mq, 'the drawer stopped listening to the breakpoint it is keyed on');
-  mq.set(false);
-
-  assert.equal(rail.classList.contains('is-open'), false, 'the drawer stayed open on a desktop width');
-  assert.equal(toggle.getAttribute('aria-expanded'), 'false', 'the toggle still reads as expanded');
-  assert.equal(body.children.filter((el) => el.classList.contains('scrim')).length, 0,
-    'the backdrop stayed over a page with no drawer on it');
-  assert.notEqual(doc.activeElement, toggle,
-    'widening the window moved focus to a control the operator never used, which on a desktop width is hidden');
-});
-
 /* ========================= the two lifecycle events ===================== */
 
 /* A pane module is a later <script> on the page, so it adds its listeners
@@ -2494,9 +2531,9 @@ function listenFor(win, log) {
 
 test('a pane hears ops:ready before ops:filters, and both carry the starting selection', async () => {
   const log = [];
-  const { doc, shell } = await bootPane('analytics', {
-    file: 'analytics.html',
-    href: 'https://ops.example.invalid/ops/analytics.html?range=90d',
+  const { doc, shell } = await bootPane('usage', {
+    file: 'usage.html',
+    href: 'https://ops.example.invalid/ops/usage.html?range=90d',
     onLoad: (win) => listenFor(win, log),
     definePane: () => {},
   });
@@ -2505,7 +2542,7 @@ test('a pane hears ops:ready before ops:filters, and both carry the starting sel
     'the shell fired ' + log.map((e) => e.name).join(' then ') + ' instead of ops:ready then ops:filters');
 
   const [ready, filters] = log;
-  assert.equal(ready.detail.pane, 'analytics', 'ops:ready did not say which pane it is');
+  assert.equal(ready.detail.pane, 'usage', 'ops:ready did not say which pane it is');
   assert.deepEqual(ready.detail.filters, shell.filters(), 'ops:ready carried a selection nobody is showing');
   assert.deepEqual(filters.detail, shell.filters(), 'ops:filters carried a selection nobody is showing');
   assert.equal(filters.detail.range, '90d', 'the starting selection lost the range the URL asked for');
@@ -2522,15 +2559,15 @@ test('a pane hears ops:ready before ops:filters, and both carry the starting sel
 
 test('ops:filters fires again on every change, and ops:ready never does', async () => {
   const log = [];
-  const { doc, shell } = await bootPane('analytics', {
-    file: 'analytics.html',
+  const { doc, shell } = await bootPane('usage', {
+    file: 'usage.html',
     onLoad: (win) => listenFor(win, log),
     definePane: () => {},
   });
   const started = shell.filters().range;
 
   const select = doc.querySelector('.filters').querySelectorAll('select')[0];
-  assert.ok(select, 'the analytics bar drew no control to change');
+  assert.ok(select, 'the usage bar drew no control to change');
   const other = findAll(select, (el) => el.tagName === 'OPTION')
     .map((el) => el.getAttribute('value'))
     .filter((v) => v && v !== started)[0];

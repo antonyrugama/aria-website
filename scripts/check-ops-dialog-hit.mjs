@@ -1,6 +1,8 @@
-/* Guards the dashboard's confirmation dialogs against the one failure that
-   leaves them fully present in the DOM and unusable on screen: painting behind
-   the scrim that is meant to sit behind THEM.
+/* Guards the dashboard's confirmation dialogs, at desktop and at phone width
+   where a fixed bottom bar sits beside them, against the one failure that
+   leaves them fully present in the DOM
+   and unusable on screen: painting behind the scrim that is meant to sit
+   behind THEM.
 
    This is the shape of Stadiora/Aria#10688. The revoke dialog on the Settings
    pane -- the pane's only destructive control -- was declared at z-index 60
@@ -59,6 +61,25 @@ const DIALOGS = [
   {
     name: 'Settings / revoke access',
     page: '/ops/settings.html',
+    open: 'button[aria-label^="Revoke access for"]',
+    dialog: 'form.modal',
+    confirm: 'button.btn-danger',
+  },
+  /* The phone has no drawer any more: the five destinations are a fixed bar
+     along the bottom edge. The same failure now has a different shape. A fixed
+     bar that paints above the dialog covers its lowest buttons, and the
+     dialog's confirm and cancel row is the part that sits lowest. The bar
+     lives inside the page's own stacking context, so it can only rise above
+     the dialog if that context goes, and it only overlaps the card where the
+     screen is short: a phone held sideways, 667 by 375, is the shortest this
+     dashboard is read on. The page behind an open dialog is inert, so the
+     pointer goes through the bar; what a raised bar costs is the paint, which
+     is why this spec also compares the dialog with and without the bar. */
+  {
+    name: 'Settings / revoke access, phone held sideways, under the bar',
+    page: '/ops/settings.html',
+    viewport: { width: 667, height: 375, mobile: true },
+    bar: '#bottomNav',
     open: 'button[aria-label^="Revoke access for"]',
     dialog: 'form.modal',
     confirm: 'button.btn-danger',
@@ -332,6 +353,12 @@ async function measure(cdp, origin, spec, theme) {
       + `localStorage.setItem('ops-theme', ${JSON.stringify(theme)});`
       + "sessionStorage.setItem('ops-refresh', JSON.stringify({ t: 'stub', s: 'adm_1' }));",
   });
+  if (spec.viewport) {
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: spec.viewport.width, height: spec.viewport.height,
+      deviceScaleFactor: 1, mobile: !!spec.viewport.mobile,
+    });
+  }
   await cdp.send('Page.navigate', { url: origin + spec.page });
 
   /* Wait for the trigger rather than for a fixed delay: a sleep long enough to
@@ -375,6 +402,10 @@ async function measure(cdp, origin, spec, theme) {
     const bad = [];
     let points = 0;
     controls.forEach((el) => {
+      /* A dialog on a phone can scroll; a control below its fold is not covered, only out of
+         view, and elementFromPoint off screen answers null. A dialog that does
+         not scroll is unaffected. */
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       const b = el.getBoundingClientRect();
       const inset = Math.min(4, b.width / 4, b.height / 4);
       const spots = [
@@ -469,11 +500,39 @@ async function measure(cdp, origin, spec, theme) {
       + `      scrim stacking:  ${hit.scrimContext.join(' < ') || 'none'}`);
   }
 
+  /* ---- 3. the bar ---- */
+  let barNote = '';
+  if (spec.bar) {
+    const hidden = await evaluate(cdp, `(() => {
+      const el = document.querySelector(${JSON.stringify(spec.bar)});
+      if (!el || !el.getClientRects().length) return false;
+      el.style.visibility = 'hidden';
+      return true;
+    })()`);
+    if (!hidden) {
+      failures.push(`${spec.name} [${theme}]: the bar is not drawn at this width, so the `
+        + 'comparison proves nothing');
+      return;
+    }
+    const withoutBar = await shoot(cdp, hit.box);
+    const barPaint = await paintDelta(cdp, withoutScrim, withoutBar);
+    if (barPaint.coverage > PAINT_COVERAGE_LIMIT) {
+      broke = true;
+      failures.push(`${spec.name} [${theme}]: taking the bar away repainted `
+        + `${(barPaint.coverage * 100).toFixed(1)}% of the pixels inside the dialog `
+        + `(mean channel delta ${barPaint.mean.toFixed(2)}), so the bar is painting over the `
+        + 'dialog rather than behind it. The page is inert while a dialog is open, so the '
+        + 'pointer still reaches the dialog and the hit test above cannot see this.\n'
+        + `      dialog stacking: ${hit.dialogContext.join(' < ') || 'none'}`);
+    }
+    barNote = ` and hiding the bar repaints ${(barPaint.coverage * 100).toFixed(2)}% of it`;
+  }
+
   measured += 1;
   if (broke) return;
   notes.push(`ok  ${spec.name} [${theme}]: ${hit.points} points over ${hit.controls} `
     + 'controls each reach their own control, and removing the scrim repaints '
-    + `${(paint.coverage * 100).toFixed(2)}% of the dialog, so it paints behind it`);
+    + `${(paint.coverage * 100).toFixed(2)}% of the dialog${barNote}, so it paints behind it`);
 }
 
 /* ------------------------------------------------------------------- run */
@@ -532,5 +591,5 @@ if (failures.length) {
   console.error('\n' + failures.map((f) => 'FAIL  ' + f).join('\n'));
   process.exit(1);
 }
-console.log('\nEvery confirmation dialog this dashboard opens receives the pointer over its '
-  + 'own controls, and its scrim paints behind it, in both themes.');
+console.log('\nEvery confirmation dialog this dashboard opens, at desktop and at phone width, '
+  + 'receives the pointer over its own controls, and its scrim paints behind it, in both themes.');

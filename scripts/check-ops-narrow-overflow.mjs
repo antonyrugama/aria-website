@@ -87,36 +87,32 @@
 
    WHAT THIS DOES NOT COVER, in the words of what was actually measured:
 
-   - **People and usage, and Cloud costs, are measured with no figures in
-     them.** The stub answers /api/ops/usage with an empty envelope, so People
-     and usage draws its no-data card, and it answers /api/ops/costs with a
-     period that has not published, so Cloud costs draws the card for that.
-     Those cards are what is laid out. Their shell chrome, filter bar and empty
-     state are swept; their populated state is not. Both panes are mid-remodel
-     onto the v2 design system, and a fixture written against the modules being
-     replaced would
-     measure markup that is about to be deleted.
+   - **Usage detail, and Cloud costs, are measured with no figures in them.**
+     The stub answers /api/ops/usage with an empty envelope to every pane but
+     Growth, so Usage detail draws its no-data card, and it answers
+     /api/ops/costs with a period that has not published, so Cloud costs draws
+     the card for that. Those cards are what is laid out. Their shell chrome,
+     filter bar and empty state are swept; their populated state is not. Both
+     panes are mid-remodel onto the v2 design system, and a fixture written
+     against the modules being replaced would measure markup that is about to
+     be deleted. Growth is the exception: it is measured with its figures.
    - **Look up a user is measured before any lookup**, and **Aria quality
      before any operation is submitted**. Both panes start as forms with no
      result, which is their real loaded state; neither result view is laid out
      here.
    - **An overflow a container clips.** The verdict is the width of the
      document, so an element that overruns inside an ancestor that clips it
-     never reaches the document and is invisible here on every pane. Measured:
-     deleting **all five** copies of `.hero > .hero-chips { grid-column: 1 / -1
-     }`, each at its own site inside its file's existing `@media (max-width:
-     980px)` block — pane-alerts-v2.css, pane-overview-v2.css,
-     pane-releases-v2.css, pane-settings-v2.css and the shared assets/aria.css
-     — collapses the hero's title column to 0px on three panes and to 41px on
-     App releases, and `.hero` itself then reports scrollWidth 398 against
-     clientWidth 343, while `documentElement.scrollWidth` stays 375 and this
-     check stays green in both states. Deleting only the four per-pane copies
-     is a no-op: 4bf94af (PR #92) added the fifth to the shared sheet, so
-     either set alone is masked by the other. This bullet published the
-     four-site version until round 2 of PR #103 re-ran it. That defect class
-     needs an element-level check; scripts/ops-hero-narrow.test.mjs already
-     binds the hero half of it on /ops/shell-v2.html, where the shared rule is
-     unmasked, and the rest is filed as Stadiora/Aria#10397.
+     never reaches the document and is invisible here on every pane. Measured
+     before the scoped copies came out under #10397 (only the shared aria.css
+     rule remains): deleting **all five** copies of
+     `.hero > .hero-chips { grid-column: 1 / -1 }` collapsed the hero's title
+     column to 0px on three panes and to 41px on App releases, and `.hero`
+     itself then reported scrollWidth 398 against clientWidth 343, while
+     `documentElement.scrollWidth` stayed 375 and this check stayed green in
+     both states. That defect class needs an element-level check;
+     scripts/ops-hero-narrow.test.mjs binds it on /ops/shell-v2.html,
+     settings, problems, releases and wearables, where the shared rule is the
+     only one in play.
    - **Anything out of the document's flow, and anything past the left edge.**
      `documentElement.scrollWidth` does not grow for a `position: fixed` box
      however far past the right edge it sits, and it does not grow for any box
@@ -171,7 +167,7 @@ import { fileURLToPath } from 'node:url';
 /* The wearable sync reading, which the pane's own suite and the shared stub
    already share: a literal buildWearableSyncPane result, shifted onto today's
    UTC dates so its thirty freshness columns land where the pane draws them. */
-import { WEARABLE_SYNC } from './ops-api-stub.mjs';
+import { WEARABLE_SYNC, SCHOOL_ROWS, SCHOOLS_LIST } from './ops-api-stub.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REGISTRY = 'ops/assets/pane-registry.js';
@@ -227,12 +223,55 @@ function readRegistry() {
 }
 
 const DECLARED = readRegistry();
+
+/* Today, Health and Money carry the date and when their figures were read
+   under the title, not their registry question. The sub is still asserted to
+   the character, off this file's own stamps: Today's summary, Health's job
+   queue, Money's cost answer. */
+const datedSub = (iso) => {
+  const t = new Date(iso);
+  const two = (n) => String(n).padStart(2, '0');
+  const day = t.toLocaleDateString('en-US', {
+    weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'
+  });
+  return `${day}Updated ${two(t.getUTCHours())}:${two(t.getUTCMinutes())} UTC`;
+};
+/* Money's line comes off the cost answer's own collection time, so the longest
+   header the pane draws is the one measured at 320px. Delivery carries the same
+   dated head as Today, off the same summary read. */
+const LIVE_SUB = {
+  overview: () => datedSub(SUMMARY.generatedAt),
+  alerts: () => datedSub(JOBS.generatedAt),
+  delivery: () => datedSub(SUMMARY.generatedAt),
+  spend: () => datedSub(COSTS.asOf),
+  /* Growth carries the date and which seven days it is about. */
+  analytics: () => {
+    const day = new Date(SUMMARY.generatedAt).toLocaleDateString('en-US', {
+      weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'
+    });
+    const month = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    const first = new Date(GROWTH_END - 7 * DAY);
+    const last = new Date(GROWTH_END - DAY);
+    const span = first.getUTCMonth() === last.getUTCMonth()
+      ? `${month(first)}\u2013${last.getUTCDate()}`
+      : `${month(first)}\u2013${month(last)}`;
+    return `${day}${span} \u00b7 UTC`;
+  },
+  /* Look up a user carries the UTC date of the day and nothing else, on the
+     page's own clock, so it is computed here the same way. */
+  users: () => new Date().toLocaleDateString('en-US', {
+    weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'
+  })
+};
 const PAGES = Object.keys(DECLARED).map((key) => ({
   key,
   file: DECLARED[key].file,
   url: '/ops/' + DECLARED[key].file,
-  label: DECLARED[key].label,
-  question: DECLARED[key].question
+  /* The title the top bar draws: the registry's heading where a pane has one. */
+  label: DECLARED[key].heading || DECLARED[key].label,
+  /* A pane with `plainHead` draws no line under its title, so the line it is
+     held to is no line at all, not its registry question. */
+  question: DECLARED[key].plainHead ? '' : DECLARED[key].question
 }));
 
 /* Both of these stop the run before a browser is started, because either one
@@ -256,6 +295,10 @@ for (const page of PAGES) {
    the pane itself, so a fixture pinned to a fixed instant writes a different
    sentence every day it is run and a longer one every year. */
 const NOW = Date.now();
+
+/* The key of the pane being laid out right now, so the stub can give one pane
+   figures that another, reading the same endpoint, is measured without. */
+let measuring = null;
 
 /* One reading of the live queue, for Happening now. Stadiora/Aria#5562 moved
    that pane off the alerting record and onto GET /api/ops/jobs, so its markers
@@ -365,6 +408,64 @@ const SUMMARY = {
   omissions: [
     { key: 'budget', title: 'No budget bar', detail: 'Nothing here records a cloud budget.' }
   ]
+};
+
+/* What Growth reads from /api/ops/usage, once for the last seven days and once
+   for thirty. Growth is the one pane here measured WITH its figures, because it
+   is the one whose populated state is the design: a headline, a two-line chart,
+   three app rows, a feature list and a signup-week table at 320px. Every other
+   pane in this table that reads this endpoint is still measured on the empty
+   envelope below. */
+const GROWTH_END = Math.floor(NOW / DAY) * DAY;
+const growthWindow = (days) => ({
+  range: days + 'd',
+  start: new Date(GROWTH_END - days * DAY).toISOString(),
+  endExclusive: new Date(GROWTH_END).toISOString(),
+  days,
+  rollupsComputedAt: ago(HOUR),
+  daysMissingRollups: []
+});
+const growthApp = (app, label, people, sessions, values) => ({
+  app, label, tone: app, coverageBasisPoints: 9400,
+  metrics: [
+    { label: 'Active people', kind: 'count', value: people },
+    { label: 'Sessions', kind: 'count', value: sessions }
+  ],
+  trend: { label: 'Active people per day, ' + label, color: app === 'aria' ? 's1' : 's2', values }
+});
+const USAGE_WEEK = {
+  window: growthWindow(7),
+  availability: { state: 'ready', detail: '' },
+  apps: [
+    growthApp('aria', 'Mobile', 870, 2460, [770, 790, 760, 820, 840, 870, 870]),
+    growthApp('coaches', 'Coaches Web', 412, 905, [380, 402, 396, 410, 421, 404, 412])
+  ],
+  notReporting: [],
+  cohorts: [],
+  features: {
+    hint: 'People who opened each feature.',
+    rows: [
+      { label: 'Training plan', app: 'Mobile', color: 's1', users: 410, denominator: 870 },
+      { label: 'Aria chat', app: 'Mobile', color: 's1', users: 330, denominator: 870 },
+      { label: 'Program builder', app: 'Coaches Web', color: 's2', users: 140, denominator: 412 }
+    ],
+    note: 'People who opened each feature in the window.'
+  }
+};
+const USAGE_MONTH = {
+  window: growthWindow(30),
+  availability: { state: 'ready', detail: '' },
+  apps: [],
+  notReporting: [],
+  cohorts: [{
+    app: 'aria', label: 'Mobile', offsets: ['W1', 'W2'],
+    note: 'A group is the accounts created in that UTC week.',
+    rows: [
+      { label: '5 Oct', size: 120, cells: [{ basisPoints: 6000, returned: 72 }, { basisPoints: 5000, returned: 60 }] },
+      { label: '12 Oct', size: 96, cells: [{ basisPoints: 5833, returned: 56 }, { state: 'not_aged' }] }
+    ]
+  }],
+  features: null
 };
 
 const RELEASE_TRACKS = (state) => [
@@ -488,6 +589,7 @@ const INTEGRATIONS = {
    on one head and not the next. A state both generations name is the payload
    this check should have been sending all along. */
 const COSTS = {
+  asOf: ago(DAY),
   availability: {
     state: 'not_published',
     detail: 'Billing for this period has not published yet, so there is no ' +
@@ -536,10 +638,10 @@ const PROBLEM = {
 
    What this does NOT prove: Aria quality and Look up a user read nothing until
    something is submitted, so their markers pin the pane's own static prose and
-   nothing more. People and usage and Cloud costs are measured in the state
+   nothing more. Usage detail and Cloud costs are measured in the state
    their stubbed read produces — an empty envelope and a period that has not
    published — which is what WHAT THIS DOES NOT COVER above already says; their
-   markers pin those cards, not populated ones.
+   markers pin those cards, not populated ones. Growth's markers are populated.
 
    A pane that changes these words turns this red. That is the mechanism, not a
    side effect: the markers are kept in step by hand, on the same terms as the
@@ -595,10 +697,43 @@ const RUNS = {
   truncated: false
 };
 
+/* The same two runs as the last 24 hours, for Delivery, which asks the route
+   for that window and draws its chart and table only from a complete list. */
+const RUNS_DAY = {
+  ...RUNS,
+  window: { range: '24h', startAt: ago(DAY), endExclusiveAt: ago(0) },
+  summary: {
+    runs: 2, completed: 1, failed: 1, canceled: 0, failureReasons: 1, unfinished: 0,
+    duration: { p50Ms: 8400, measured: 2, total: 2 },
+    queued: { p50Ms: 900, measured: 2, total: 2 }
+  }
+};
+
+const REVIEW_ITEM = {
+  reviewItemId: 'review-item.browser-training',
+  outcomeDigest: 'a'.repeat(64),
+  criterionDigest: 'b'.repeat(64),
+  resultDigest: 'c'.repeat(64),
+  status: 'open',
+  rubric: {
+    statement: 'Judge the rubric only.',
+    grading: { method: 'qualified_human' },
+    authority: { domain: 'training' }
+  },
+  evidence: {
+    outcomePreview: 'sha256:' + 'a'.repeat(64),
+    evidenceRefs: ['synthetic.browser.review'],
+    comments: ['Synthetic browser review fixture.']
+  },
+  redactions: ['candidateIdentity', 'baselineIdentity', 'modelFamily', 'modelConfig'],
+  labelCounts: { submitted: 0, disputes: 0, adjudications: 0 }
+};
+
 const PROOF = {
-  /* SUMMARY.people.platform.active and SUMMARY.release.platforms[0].versionName,
-     both of which the failure card replaces with "Not reported". */
-  overview: ['1,102', SUMMARY.release.platforms[0].versionName],
+  /* SUMMARY.people.platform.active and the title of the worst open problem,
+     both of which the failure card replaces: the first with "Not reported"
+     and the second with nothing at all. */
+  overview: ['1,102', PROBLEM.title],
   /* The id of the first job in the working set, which only the job table
      prints, and the worker-load sentence, which the route sends as prose and
      the pane prints verbatim. Both are absent until a reading is drawn. */
@@ -606,19 +741,34 @@ const PROOF = {
   /* RUNS.failures[0].failureCode and the model its first run used. Both are
      inside cells this sweep measures, and neither is on an empty state. */
   history: [RUNS.failures[0].failureCode, RUNS.runs[0].modelUsed],
+  /* The worst open problem's title, which a failed problems read replaces with
+     a failure line, and the count of checks reporting, which Health prints only
+     once the rules have been read. */
+  alerts: [PROBLEM.title, 'checks reporting'],
   /* The drill-down link the workPane rename restored, and the problem's own
      reference. Both sit in the action row this check measures. */
-  alerts: [PROBLEM.workPaneLabel, PROBLEM.reference],
+  problems: [PROBLEM.workPaneLabel, PROBLEM.reference],
+  /* The platform count off the summary, an app's feature row and a signup week.
+     The failure card has none of them. */
+  analytics: ['1,102', 'Training plan', 'Oct 5'],
+  usage: ['No app reported over this window'],
+  /* COSTS.availability.detail, which both this pane and the v2 remodel print
+     verbatim into whichever card they draw for `not_published`. */
+  spend: ['there is no figure to read here until the export lands'],
+  /* Only the by-job table prints a job type, and only from a complete list of
+     the day. A failure card, or the words Delivery draws instead of a table,
+     does not. */
+  delivery: [RUNS.runs[1].type.label],
+  evals: ['Check a dataset declaration', 'Quarantine evidence'],
+  review: [REVIEW_ITEM.rubric.statement],
+  releases: [RELEASES.sources[0].label, RELEASES.sources[1].label],
+  /* The list's count line and the first school's name, neither of which the
+     empty, no-match or read-failed card prints. */
   /* The first failed run's key, which only the failed-runs table prints, and
      the verdict the fixture's Polar rate-limiting draws. Neither is on an empty
      state or a failure card. */
   wearables: [WEARABLE_SYNC.failedRuns[0].runKey, 'Polar is rate-limited.'],
-  analytics: ['No app reported over this window'],
-  /* COSTS.availability.detail, which both this pane and the v2 remodel print
-     verbatim into whichever card they draw for `not_published`. */
-  spend: ['there is no figure to read here until the export lands'],
-  evals: ['Check a dataset declaration', 'Quarantine evidence'],
-  releases: [RELEASES.sources[0].label, RELEASES.sources[1].label],
+  schools: [`Showing ${SCHOOL_ROWS.length} schools`, SCHOOL_ROWS[0].school.name],
   users: ['Nothing looked up yet'],
   settings: [ADMINS[0].email, AUDIT[0].reason, INTEGRATIONS.integrations[0].label]
 };
@@ -635,7 +785,7 @@ for (const page of PAGES) {
   }
 }
 
-function stub(pathname) {
+function stub(pathname, query) {
   if (pathname.startsWith('/api/ops/auth/refresh') || pathname.startsWith('/api/ops/auth/login')) {
     return { data: {
       accessToken: 'stub-access', expiresIn: 900, refreshToken: 'stub-refresh-2',
@@ -663,15 +813,39 @@ function stub(pathname) {
       ]
     } };
   }
+  if (pathname === '/api/ops/moderation/reports') {
+    // Health's one-row safety summary needs a readable queue; an empty answer would draw its failure row on every Health measurement.
+    return { data: { items: [{ id: 1, status: 'open', category: 'safety', targetType: 'post', actionDueAt: ago(-2 * HOUR) }], nextCursor: null } };
+  }
   if (pathname.startsWith('/api/ops/alerts/problems')) {
     return { data: { problems: [PROBLEM] } };
   }
   if (pathname.startsWith('/api/ops/jobs')) return { data: JOBS };
   if (pathname === '/api/ops/wearable-sync') return { data: WEARABLE_SYNC };
-  if (pathname === '/api/ops/runs') return { data: RUNS };
+  if (pathname === '/api/ops/runs') {
+    return { data: query && query.get('range') === '24h' ? RUNS_DAY : RUNS };
+  }
   if (pathname.startsWith('/api/ops/costs')) return { data: COSTS };
   if (pathname.startsWith('/api/ops/summary')) return { data: SUMMARY };
+  if (pathname.startsWith('/api/ops/usage') && measuring === 'analytics') {
+    return { data: query && query.get('range') === '7d' ? USAGE_WEEK : USAGE_MONTH };
+  }
   if (pathname.startsWith('/api/ops/releases')) return { data: RELEASES };
+  /* The schools router answers the bare payload, with no { data } wrapper. */
+  if (pathname === '/api/ops/schools') return SCHOOLS_LIST;
+  if (pathname.startsWith('/api/ops/seval/admin/reviews/items/')) {
+    return { data: {
+      ...REVIEW_ITEM,
+      reviewerState: { submittedOwnLabel: false, otherLabelsVisible: false },
+      correction: { activeReviewId: null },
+      adjudication: { visible: false, eligible: false, reason: 'not_disputed' },
+      labels: [],
+      adjudications: []
+    } };
+  }
+  if (pathname.startsWith('/api/ops/seval/admin/reviews/queue')) {
+    return { data: { items: [REVIEW_ITEM], partial: false, omissions: [] } };
+  }
   if (pathname.startsWith('/api/ops/admins')) return { data: ADMINS };
   if (pathname.startsWith('/api/ops/sessions')) return { data: SESSIONS };
   if (pathname.startsWith('/api/ops/audit')) return { data: AUDIT };
@@ -685,7 +859,7 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
   if (url.pathname.startsWith('/api/')) {
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify(stub(url.pathname)));
+    res.end(JSON.stringify(stub(url.pathname, url.searchParams)));
     return;
   }
   const abs = path.join(ROOT, decodeURIComponent(url.pathname));
@@ -935,6 +1109,7 @@ try {
         const where = `${page.key} (${page.file}) at ${WIDTH}px, ${theme} theme`;
 
         cdp.reset();
+        measuring = page.key;
         await cdp.send('Page.navigate', { url: origin + page.url });
         await cdp.once('Page.loadEventFired');
         await new Promise((r) => setTimeout(r, SETTLE_MS));
@@ -968,10 +1143,11 @@ try {
             `"${seen.gate}". Nothing was laid out to measure.`);
           continue;
         }
-        if (seen.title !== page.label || seen.sub !== page.question) {
+        const expectedSub = LIVE_SUB[page.key] ? LIVE_SUB[page.key]() : page.question;
+        if (seen.title !== page.label || seen.sub !== expectedSub) {
           failures.push(`${where}: the top bar reads ${JSON.stringify(seen.title)} / ` +
             `${JSON.stringify(seen.sub)}, and ${REGISTRY} declares ` +
-            `${JSON.stringify(page.label)} / ${JSON.stringify(page.question)}.`);
+            `${JSON.stringify(page.label)} / ${JSON.stringify(expectedSub)}.`);
           continue;
         }
         const refused = REFUSALS.find((r) => seen.contentText.includes(r));
@@ -996,7 +1172,7 @@ try {
             `in it — it starts ${JSON.stringify(seen.contentText.slice(0, 120))}.`);
           continue;
         }
-        if (page.key === 'alerts') {
+        if (page.key === 'problems') {
           if (seen.ruleRows < RULES.length) {
             failures.push(`${where}: expected at least ${RULES.length} rule rows, saw ${seen.ruleRows}`);
             continue;

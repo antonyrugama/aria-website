@@ -1,0 +1,32 @@
+/* The typeface for the two pages that load ops.css instead of the v2 shell:
+   sign-in and setup (Stadiora/Aria#10839).
+
+   Presentation only. It serves the Geist faces the v2 panes already use and
+   points the two font stacks at them; it brings in none of the v2 shell,
+   its tokens or its components, and nothing here touches how either page
+   signs anyone in. The files are the same vendored ones, same-origin, so
+   the pages' font-src 'self' is enough. Provenance and licence:
+   ops/assets/fonts/README.md */
+@font-face {
+  font-family: 'Geist';
+  src: url('fonts/Geist-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('fonts/GeistMono-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Set on the body, which is where ops.css reads them: every rule in it
+   takes its family from var(--sans) or var(--mono). The fallbacks are the
+   ones ops.css already named, so a face that fails to load still lands on
+   a font that was chosen. */
+body[data-page="login"], body[data-page="setup"] {
+  --sans: 'Geist', 'Fira Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --mono: 'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}

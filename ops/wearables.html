@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="assets/aria.css">
 <link rel="stylesheet" href="assets/shell-pane-v2.css">
 <link rel="stylesheet" href="assets/pane-wearables-v2.css">
+<link rel="stylesheet" href="assets/tour-v2.css">
 </head>
 <body data-pane="wearables" class="is-booting">
 
@@ -62,5 +63,8 @@
      scripts/check-ops-route-calls.mjs, so a path in markup is one that guard
      can see but cannot check. -->
 <script src="assets/pane-wearables-v2.js"></script>
+<!-- The guided tour reads the registry and the page this shell drew, so it
+     loads after both and after the pane's own module. -->
+<script src="assets/tour.js"></script>
 </body>
 </html>

@@ -7,12 +7,13 @@
  * was found by accident while someone was looking at something else. This
  * finds the rest on purpose.
  *
- * WHAT IT IS NOT. Not a test, deliberately: it is named `.mjs` rather than
- * `.test.mjs` so `ops-pane-tests.yml` does not run it. It reports what is
+ * WHAT IT IS NOT. Not a general test: it reports what is
  * there, including defects this author is not allowed to fix, and a guard
  * that reds CI over someone else's open file is a guard that gets disabled.
  * The findings it produces are filed as issues; the numbers below are the
- * evidence for them.
+ * evidence for them. Community safety additionally has fail-closed regression
+ * assertions, reused by ops-ugc-browser.test.mjs for hostile-text rendering,
+ * contract labels and keyboard focus after a confirmed decision.
  *
  * WHAT IT MEASURES. Real `Tab` and `Shift+Tab` key events through CDP's
  * Input domain, on the real pages served over HTTP, booted with the same API
@@ -47,7 +48,8 @@ import path from 'node:path';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { stub } from './ops-api-stub.mjs';
+import assert from 'node:assert/strict';
+import { stub, MODERATION_REPORTS } from './ops-api-stub.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -56,17 +58,22 @@ const OUT = (() => {
   return i === -1 ? path.join(ROOT, 'ops', 'keyboard-audit.md') : path.resolve(process.argv[i + 1]);
 })();
 
-/* The ten panes, named as the registry names them. shell-v2.html is the rail
+/* The panes, named as the registry names them. shell-v2.html is the rail
    demo and login/setup are not panes, so none of the three is walked here. */
 const PANES = [
-  { pane: 'overview', url: '/ops/index.html', title: 'Overview' },
+  { pane: 'overview', url: '/ops/index.html', title: 'Today' },
   { pane: 'jobs', url: '/ops/jobs-live.html', title: 'Jobs live' },
   { pane: 'history', url: '/ops/run-history.html', title: 'Run history' },
-  { pane: 'alerts', url: '/ops/alerts.html', title: 'Alerts' },
+  { pane: 'alerts', url: '/ops/alerts.html', title: 'Health' },
+  { pane: 'problems', url: '/ops/problems.html', title: 'Problems' },
   { pane: 'wearables', url: '/ops/wearables.html', title: 'Wearable sync' },
-  { pane: 'analytics', url: '/ops/analytics.html', title: 'Analytics' },
-  { pane: 'spend', url: '/ops/spend.html', title: 'Cloud costs' },
-  { pane: 'evals', url: '/ops/evaluations.html', title: 'Evaluations' },
+  { pane: 'analytics', url: '/ops/analytics.html', title: 'Growth' },
+  { pane: 'usage', url: '/ops/usage.html', title: 'Usage detail' },
+  { pane: 'schools', url: '/ops/schools.html', title: 'Schools' },
+  { pane: 'spend', url: '/ops/spend.html', title: 'Money' },
+  { pane: 'delivery', url: '/ops/delivery.html', title: 'Delivery' },
+  { pane: 'review', url: '/ops/review.html', title: 'Human review' },
+  { pane: 'evals', url: '/ops/evaluations.html', title: 'More' },
   { pane: 'releases', url: '/ops/releases.html', title: 'Releases' },
   { pane: 'users', url: '/ops/users.html', title: 'Look up a user' },
   { pane: 'settings', url: '/ops/settings.html', title: 'Settings' }
@@ -84,11 +91,20 @@ const MIME = {
   '.woff2': 'font/woff2', '.ico': 'image/x-icon'
 };
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
   if (url.pathname.startsWith('/api/')) {
+    let body;
+    if (req.method === 'POST' && url.pathname.startsWith('/api/ops/moderation/')) {
+      let text = '';
+      for await (const chunk of req) text += chunk;
+      body = JSON.parse(text);
+    }
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify(stub(url.pathname)));
+    /* usage: 'ready' keeps Usage detail's tables and charts in the walk. The
+       stub's default is Aria's real small population, which that page answers
+       with a card. Growth draws the same controls from either. */
+    res.end(JSON.stringify(stub(url.pathname, url.search, { body, usage: 'ready' })));
     return;
   }
   const abs = path.join(ROOT, decodeURIComponent(url.pathname));
@@ -177,7 +193,7 @@ function connect(url) {
   };
 }
 
-const tempRoot = fs.existsSync('/dev/shm') ? '/dev/shm' : os.tmpdir();
+const tempRoot = os.tmpdir();
 const profile = fs.mkdtempSync(path.join(tempRoot, 'ops-kbd-walk-'));
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
@@ -555,7 +571,7 @@ async function stepStops(n, press) {
   return { landed, presses };
 }
 
-async function walk(limit) {
+async function walk(limit, endKey = null) {
   const stops = [];
   let consumed = 1;
   for (let i = 0; i < limit; i++) {
@@ -570,6 +586,7 @@ async function walk(limit) {
     }
     consumed = 1;
     stops.push({ ...a, pressesConsumed: 1 });
+    if (a.key === endKey) break;
     if (a.key === 'DOCUMENT' && stops.length > 1) break;
     if (stops.length > 2 && a.key === stops[0].key) break;
   }
@@ -589,12 +606,125 @@ const ONLY_VP = process.env.KBD_VIEWPORT ? process.env.KBD_VIEWPORT.split(',') :
    dialogs is not looking. */
 const SKIP_DIALOGS = Boolean(process.env.KBD_SKIP_DIALOGS);
 
+async function moderationProbe(viewport) {
+  async function screenshot(state) {
+    if (!process.env.KBD_UGC_SCREENSHOTS) return;
+    await evalJson(`document.querySelector('.ugc-queue').scrollIntoView(); 'null'`);
+    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    fs.writeFileSync(path.join(process.env.KBD_UGC_SCREENSHOTS, `moderation-${state}-${viewport.name}.png`), Buffer.from(data, 'base64'));
+  }
+  const rendered = await evalJson(`JSON.stringify(Array.from(document.querySelectorAll('.ugc-report')).map(card => ({
+    note: card.querySelectorAll(':scope > p')[1]?.textContent,
+    preview: card.querySelector('p.ugc-preview')?.textContent,
+    snapshot: card.querySelector('pre.ugc-preview')?.textContent,
+    elements: Array.from(card.querySelectorAll(':scope > p, pre.ugc-preview'))
+      .reduce((count, node) => count + node.querySelectorAll('*').length, 0),
+    hostileAttributes: card.querySelectorAll('[onerror], [onload], [onfocus], [autofocus], img, svg, script').length
+  })))`);
+  assert.equal(rendered.length, MODERATION_REPORTS.length, 'populated moderation queue is rendered');
+  for (const [index, item] of MODERATION_REPORTS.entries()) {
+    assert.equal(rendered[index].elements, 0, 'hostile moderation note/content/evidence creates no DOM elements');
+    assert.equal(rendered[index].hostileAttributes, 0, 'hostile moderation text creates no executable attributes');
+    assert.equal(rendered[index].note, item.note, 'hostile report note remains literal text');
+    assert.equal(rendered[index].preview, item.target.body || item.target.caption || item.target.displayName || '',
+      'hostile content preview remains literal text');
+    const snapshot = item.target.evidence?.snapshot || item.target.evidence?.contextSnapshot;
+    if (item.targetType === 'chat_message') {
+      assert.deepEqual(JSON.parse(rendered[index].snapshot || 'null')?.messages, snapshot.messages,
+        'reported chat conversation messages remain literal text');
+    }
+    assert.equal(rendered[index].snapshot, snapshot ? JSON.stringify(snapshot, null, 2) : undefined,
+      'hostile evidence snapshot remains literal text');
+  }
+  for (const [language, label, contextLabel] of [
+    ['es', 'Mensaje', 'Contexto conservado del reporte'],
+    ['en', 'Message', 'Preserved report context'],
+    ['pt', 'Mensagem', 'Contexto preservado da denúncia']
+  ]) {
+    const chat = await evalJson(`JSON.stringify((() => {
+      const select = document.querySelector('.ugc-queue select');
+      select.value = ${JSON.stringify(language)};
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      const card = document.querySelectorAll('.ugc-report')[1];
+      const evidence = card.querySelector('pre.ugc-preview');
+      return { heading: card.querySelector('.card-head').textContent,
+        context: evidence.getAttribute('aria-label'), role: evidence.getAttribute('role'),
+        tabindex: evidence.tabIndex };
+    })())`);
+    assert.ok(chat.heading.includes(label) && !chat.heading.includes('chat_message'),
+      `${language}: contract chat_message target is localized`);
+    assert.deepEqual({ context: chat.context, role: chat.role, tabindex: chat.tabindex },
+      { context: contextLabel, role: 'region', tabindex: 0 },
+      `${language}: preserved chat evidence is a localized keyboard scroll region`);
+  }
+  await evalJson(`(() => {
+    const select = document.querySelector('.ugc-queue select');
+    select.value = 'en'; select.dispatchEvent(new Event('change', { bubbles: true }));
+    return 'null';
+  })()`);
+  await screenshot('populated');
+  // Reach the real action by Tab, not by invoking its handler.
+  let reached = false;
+  for (let i = 0; i < 80; i++) {
+    await key('Tab');
+    reached = await evalJson(`JSON.stringify(document.activeElement.closest('.ugc-report') !== null
+      && document.activeElement.textContent === 'Dismiss report')`);
+    if (reached) break;
+  }
+  assert.ok(reached, 'keyboard reaches a populated report decision');
+  await key('Enter');
+  assert.equal((await active()).tag, 'textarea', 'keyboard decision opens and focuses the reason');
+  await cdp.send('Input.insertText', { text: 'Reviewed synthetic hostile-text fixture' });
+  await key('Tab');
+  assert.equal((await active()).label, 'Confirm decision', 'keyboard reaches explicit decision confirmation');
+  await key('Enter');
+  await evalJson(`(async () => {
+    const refresh = document.querySelector('.ugc-queue > button');
+    for (let i = 0; i < 100 && refresh.disabled; i++) await new Promise(resolve => setTimeout(resolve, 20));
+    return 'null';
+  })()`);
+  const decided = await evalJson(`JSON.stringify({
+    remaining: document.querySelectorAll('.ugc-report').length,
+    focusedRefresh: document.activeElement === document.querySelector('.ugc-queue > button'),
+    refreshEnabled: !document.querySelector('.ugc-queue > button').disabled,
+    refreshKey: window.__kbd.describe(document.querySelector('.ugc-queue > button')).key
+  })`);
+  assert.equal(decided.remaining, MODERATION_REPORTS.length - 1, 'matching audited decision removes its report');
+  assert.ok(decided.refreshEnabled && decided.focusedRefresh,
+    'successful moderation decision restores keyboard focus to enabled Refresh');
+  await screenshot('decided');
+  const candidates = await evalJson('JSON.stringify(window.__kbd.candidates())');
+  const refreshIndex = candidates.findIndex(candidate => candidate.key === decided.refreshKey);
+  assert.ok(refreshIndex >= 0, 'enabled Refresh is a post-decision keyboard candidate');
+  const following = candidates.slice(refreshIndex + 1);
+  assert.ok(following.length > 0, 'post-decision traversal has remaining controls');
+  // Browser chrome may take focus or wrap at the document boundary. End on
+  // the final real control instead, and count controls, not those sentinels
+  // or font-dependent automatically focusable evidence scroll boxes.
+  const decidedStops = await walk(candidates.length * 3, following.at(-1).key);
+  assert.equal(decidedStops.at(-1)?.key, following.at(-1).key,
+    'post-decision keyboard traversal reaches the final control');
+  assert.ok(decidedStops.every(stop => stop.trappedAfter === undefined),
+    'post-decision keyboard traversal has no focus trap');
+  const reachedKeys = new Set(decidedStops.map(stop => stop.key));
+  assert.ok(following.every(candidate => reachedKeys.has(candidate.key)),
+    'post-decision keyboard traversal reaches every remaining control');
+  return { reports: rendered.length, remaining: decided.remaining, focus: 'Refresh',
+    decidedStops: decidedStops.filter(stop => stop.interactive).length, stopList: decidedStops };
+}
+
 for (const p of PANES) {
   if (ONLY && !ONLY.includes(p.pane)) continue;
   for (const v of VIEWPORTS) {
     if (ONLY_VP && !ONLY_VP.includes(v.name)) continue;
     await load(p.url, v);
     await helpers();
+    let moderation = null;
+    if (p.pane === 'problems') {
+      moderation = await moderationProbe(v);
+      await load(p.url, v);
+      await helpers();
+    }
 
     const title = await evalJson('JSON.stringify(document.title)');
     const candidates = await evalJson('JSON.stringify(window.__kbd.candidates())');
@@ -749,6 +879,18 @@ for (const p of PANES) {
        way everywhere. */
     await load(p.url, v);
     await helpers();
+    /* The theme button lives in the avatar menu, which is closed on load, so a
+       person reaches it by opening the menu from the keyboard first. */
+    const menuOpened = await evalJson(`JSON.stringify((() => {
+      const btn = document.getElementById('acctBtn');
+      if (!btn || !window.__kbd.visible(btn)) return false;
+      btn.focus();
+      return true;
+    })())`);
+    if (menuOpened) {
+      await key('Enter');
+      await new Promise((r) => setTimeout(r, 250));
+    }
     const toggle = await evalJson(`JSON.stringify((() => {
       const els = Array.from(document.querySelectorAll(window.__kbd.INTERACTIVE)).filter(window.__kbd.visible);
       const hit = els.find((el) => /theme|dark|light/i.test(window.__kbd.describe(el).label + ' ' + (el.id || '') + ' ' + (el.getAttribute('class') || '')));
@@ -839,7 +981,7 @@ for (const p of PANES) {
         .map((s) => ({ ...s, reachedByWalk: reached.has(s.key), why: whyUndeclared(s) })),
       mismatched, labelledby, dupIds, disabledVisible, hiddenPainted, loaded,
       skip: { declared: skipDecl, first, firstIsSkip, afterSkip, target: skipTarget },
-      rerender
+      rerender, moderation
     });
     process.stderr.write(`${p.pane}/${v.name}: ${stops.length} stops, ${candidates.length} candidates, ` +
       `${unreachable.length} unreachable, ${scrollers.filter((s) => s.tabindex === null || Number(s.tabindex) < 0).length} undeclared scrollers, ` +
@@ -852,10 +994,10 @@ for (const p of PANES) {
    base walk never opens anything: it presses Tab and Enter is reserved for
    the skip link, since pressing it on a rail item NAVIGATES.
 
-   Across the ten panes exactly one dialog is reachable from the keyboard --
+   Across the eleven panes exactly one dialog is reachable from the keyboard --
    the Settings revoke confirmation, three instances of it, built by
    op.confirmAction in ops/assets/operate.js. There is also a drawer in the
-   same file, but nothing in the ten panes opens one. Enumerating the openers
+   same file, but nothing in the eleven panes opens one. Enumerating the openers
    rather than hunting for them is deliberate: a prober that clicks buttons
    looking for a dialog navigates away the moment it guesses wrong, and a
    walk that navigated away reports the next page's stops as this page's.
@@ -1307,6 +1449,10 @@ P(`| Stops that jump backwards in reading order | **${countKind('backwards')}** 
 P(`| Walks where the skip link is the first stop | ${totals.skipFirst}/${totals.walks} |`);
 P(`| Walks where it lands on \`main#content\` | ${totals.skipLands}/${totals.walks} |`);
 P(`| Walks where focus survives the theme re-render | ${totals.rerenderKept}/${totals.walks} |`);
+const moderationWalks = R.filter(w => w.moderation);
+P(`| Community safety populated/decided probes | ${moderationWalks.length}, ` +
+  `${moderationWalks.reduce((sum, w) => sum + w.moderation.reports, 0)} reports checked as literal text; ` +
+  `${moderationWalks.reduce((sum, w) => sum + w.moderation.decidedStops, 0)} post-decision controls reached through the final control; focus returned to enabled Refresh |`);
 P(`| \`aria-label\` attributes missing their visible text (WCAG 2.5.3) | ${countKind('label-in-name')} |`);
 P(`| Duplicate \`id\` attributes | ${countKind('dup-id')} |`);
 P(`| Modal dialogs probed | ${totals.dialogs}, ${totals.dialogsClean} clean on all six properties |`);
@@ -1341,18 +1487,11 @@ P(`- **No focus traps.** ${totals.walks} walks, ${totals.stops} stops, ` +
   `Chrome ships, which is the ${COMPOSITE_MAX}-field \`datetime-local\`.`);
 P(`- **Nothing unreachable.** ${totals.candidates} enabled, visible, interactive controls; ` +
   `${countKind('unreachable')} were not reached by Tab.`);
-/* TWO NUMBERS THE RUN COMPUTED AND THE DOCUMENT USED TO SWALLOW. Both bear
-   on how much the walk is worth: a stop on a non-interactive element is
-   either a real defect or a gap in this tool's idea of "interactive", and a
-   walk that ran out of document instead of wrapping covered a different
-   amount of the page than one that came back round. Printing them is how
-   the next reader finds out the tool disagreed with itself. */
-P(`- **${totals.unexpected} stops landed on something this tool does not call interactive**, ` +
-  `and ${totals.wrapped} of ${totals.walks} walks ended by wrapping back to their first stop ` +
-  `(${totals.leftDocument} ran out of document instead, and ${totals.hitLimit} hit the press ` +
-  'limit). The terminal stop is timing-dependent in Chrome; the first two endings are both ' +
-  'complete walks and neither is a defect. The third is a truncated one, and a full sweep ' +
-  'refuses rather than reporting over it.');
+P(`- **${totals.unexpected} stops landed on something this tool does not call interactive.** ` +
+  `**${totals.wrapped + totals.leftDocument} of ${totals.walks} walks completed.** ` +
+  'Wrapping to the first stop and leaving the document are both successful endings. ' +
+  'Chrome timing determines the split, so it is printed only in run diagnostics. ' +
+  'A full sweep refuses to report if any walk hits the press limit.');
 P(`- **Tab order is reading order** on all ${totals.walks} walks: ${countKind('backwards')} stops ` +
   'out of DOM order, where a stop is out of order if its element precedes the previous ' +
   'stop\'s element in document order.');
@@ -1456,9 +1595,8 @@ P('- **Roving-tabindex widgets.** No pane ships one, so arrow-key navigation ins
   '  widget is untested. If one is added this tool will report its single stop and say nothing',
   '  about whether the arrows work.');
 P('- **The rail drawer.** `ops/assets/operate.js` builds a drawer as well as the confirmation',
-  `  dialog, but nothing in the ${totals.panes} panes opens one, so it is unmeasured. The`,
-  `  ${totals.dialogs} dialogs in the table above are the only overlays reachable from the`,
-  '  keyboard in this dashboard.');
+  `  dialog, but the walk does not open it. The ${totals.dialogs} dialogs in the table above`,
+  '  are the only overlays this audit opens.');
 if (countKind('undeclared-scroller')) {
   P('- **Browsers other than the one that ran.** Everything above is Chrome. The place where',
     '  that matters is called out in the scroll-container finding.');
@@ -1466,8 +1604,8 @@ if (countKind('undeclared-scroller')) {
   P('- **Browsers other than the one that ran.** Everything above is Chrome. No current finding',
     '  depends on Chrome\'s scroll-container focus exception.');
 }
-P('- **Non-Tab keys.** Enter is pressed on exactly three controls — the skip link, the theme',
-  '  toggle and the dialog openers. Space, arrows, Home/End and Escape outside a dialog are not',
+P('- **Non-Tab keys.** Enter is pressed on the skip link, the theme toggle, dialog openers,',
+  '  and Community safety decision/confirmation controls. Space, arrows, Home/End and Escape outside a dialog are not',
   '  exercised.');
 P('- **Pages that are not panes.** `login.html`, `setup.html` and `shell-v2.html` are outside',
   '  this sweep.', '');
@@ -1542,5 +1680,7 @@ if (findings.length) {
 fs.writeFileSync(OUT, md.join('\n') + '\n');
 process.stderr.write(`wrote ${OUT}\n`);
 
+process.stdout.write(`Walk endings: ${totals.wrapped} wrapped, ${totals.leftDocument} left the document, ` +
+  `${totals.hitLimit} hit the press limit.\n`);
 process.stderr.write(`\n${results.length} pane/viewport combinations walked\n`);
 cleanup();

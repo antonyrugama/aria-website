@@ -182,25 +182,36 @@ const SUMMARY_HOURS = Array.from({ length: 24 }, (_, n) => utcHourLabel(SUMMARY_
 const SUMMARY_HOUR_START = utcHourKey(SUMMARY_HOUR_START_MS);
 const SUMMARY_HOUR_END = utcHourKey(SUMMARY_HOUR_END_MS);
 
+/* The last seven whole UTC days, and the seven before them, as the summary
+   route sends them: a start, an exclusive end and a day count. */
+const dayStartIso = (ms) => utcDay(ms) + 'T00:00:00.000Z';
+const WEEK_WINDOW = {
+  start: dayStartIso(7 * DAY), endExclusive: dayStartIso(0),
+  days: 7, grain: 'day', timezone: 'UTC'
+};
+const PREVIOUS_WEEK = { start: dayStartIso(14 * DAY), endExclusive: dayStartIso(7 * DAY), days: 7 };
+
 const SUMMARY = {
   generatedAt: ago(5 * MINUTE),
   consent: { basis: 'operational' },
   people: {
     availability: { state: 'ready' },
-    platform: { active: 1102, previousActive: 980 },
+    /* The platform's own distinct count. It is smaller than the two apps
+       added together, because one person can use both. */
+    platform: { active: 44, previousActive: 32 },
     apps: [
-      { key: 'mobile', label: 'Mobile', active: 870, tone: 's1' },
-      { key: 'coaches', label: 'Coaches Web', active: 412, tone: 's2' }
+      { app: 'mobile', label: 'Mobile', tone: 'mobile', color: 's1', active: 39, previousActive: 28 },
+      { app: 'coaches', label: 'Coaches Web', tone: 'coaches', color: 's2', active: 9, previousActive: 7 }
     ],
-    window: { days: 7 },
-    comparison: { days: 7, label: 'the 7 days before' },
+    window: WEEK_WINDOW,
+    comparison: PREVIOUS_WEEK,
     reportingFloor: 50,
     environment: 'production'
   },
   aiRuns: {
     availability: { state: 'ready' },
-    runs: 4820, previous: { runs: 4410 },
-    daysMissing: [], daysReported: 7, window: { days: 7 }
+    runs: 128, previous: { runs: 103, daysReported: 7 },
+    daysMissing: [], daysReported: 7, window: WEEK_WINDOW, comparison: PREVIOUS_WEEK
   },
   cost: {
     availability: { state: 'ready' },
@@ -331,70 +342,154 @@ const AUDIT = [
     targetType: null, targetId: null, reason: null, ipAddress: '203.0.113.4' }
 ];
 
+/* One invented account, drawn the way the real payload draws it: a masked
+   address and name the owner may reveal, plain facts about the sign-in, a Pro
+   subscription on the App Store, one phone, two recent events and two entries
+   in the access record. A plain field carries no `reveal`, exactly as
+   plainField() in the API's opsUsersView does not write one. */
+const USER_REF = 'usr-2048';
+const USER_EMAIL = 'maya.lindqvist@example.invalid';
+const USER_NAME = 'Maya Lindqvist';
+
+const USER_STATE = { key: 'active', label: 'Active', tone: 'ok' };
+const USER_TIER = { key: 'pro', label: 'Pro', brand: true };
+
+const plain = (key, label, value) => ({ key, label, masked: false, value });
+
+const USER_ACCOUNT_FIELDS = [
+  { key: 'email', label: 'Email', masked: true, maskedValue: 'm••••••@e••••••.invalid', reveal: 'allowed' },
+  { key: 'displayName', label: 'Name', masked: true, maskedValue: 'M••••••', reveal: 'allowed' },
+  plain('authProvider', 'Sign-in method', 'apple'),
+  plain('emailVerified', 'Email verified', 'Verified'),
+  plain('lastSignInAt', 'Last sign-in', ago(75 * MINUTE)),
+  plain('usageAnalytics', 'Usage analytics', 'Opted in'),
+  plain('accountKind', 'Account type', 'Athlete'),
+  plain('minor', 'Minor account', 'No')
+];
+
 const USER_LOOKUP = {
   recorded: {
     at: ago(2 * MINUTE),
     actor: ADMIN.email,
     fields: 'identifier',
-    reason: 'support request'
+    reason: 'Support ticket 1042'
   },
   matchCount: 1,
   matches: [
     {
-      reference: 'ath_123',
-      maskedEmail: 'ath*****@example.invalid',
-      state: { key: 'active', label: 'Active', tone: 'ok' },
-      tier: { key: 'pro', label: 'Pro', brand: 'Aria' },
+      reference: USER_REF,
+      maskedEmail: 'm••••••@e••••••.invalid',
+      state: USER_STATE,
+      tier: USER_TIER,
       platforms: ['iOS'],
-      lastActiveAt: ago(3 * HOUR),
+      lastActiveAt: ago(75 * MINUTE),
       flags: []
     }
   ]
 };
 
+const USER_LOOKUP_MANY = {
+  ...USER_LOOKUP,
+  matchCount: 3,
+  matches: [
+    USER_LOOKUP.matches[0],
+    {
+      reference: 'usr-2049',
+      maskedEmail: 'm••••••@e••••••.invalid',
+      state: { key: 'payment_failed', label: 'Payment failed', tone: 'warn' },
+      tier: USER_TIER,
+      platforms: ['Android'],
+      lastActiveAt: ago(3 * DAY),
+      flags: [{ key: 'email_unverified', label: 'Email not verified', tone: 'warn' }]
+    },
+    {
+      reference: 'usr-2077',
+      maskedEmail: 'm••••••@e••••••.invalid',
+      state: USER_STATE,
+      tier: { key: 'free', label: 'Free', brand: false },
+      platforms: ['iOS'],
+      lastActiveAt: null,
+      flags: []
+    }
+  ]
+};
+
+const USER_LOOKUP_NONE = { ...USER_LOOKUP, matchCount: 0, matches: [] };
+
 const USER_DETAIL = {
-  reference: 'ath_123',
+  reference: USER_REF,
   kind: 'athlete',
-  state: { key: 'active', label: 'Active', tone: 'ok' },
-  tier: { key: 'pro', label: 'Pro', brand: 'Aria' },
-  memberSince: ago(180 * DAY),
+  state: USER_STATE,
+  tier: USER_TIER,
+  memberSince: ago(21 * DAY),
   recorded: {
     at: ago(MINUTE),
     actor: ADMIN.email,
     fields: 'summary',
-    reason: 'opening this account'
+    reason: 'Support ticket 1042'
   },
-  summary: {
-    fields: [
-      { key: 'contactEmail', label: 'Contact email', masked: false,
-        value: 'athlete.identity@example.invalid', reveal: 'unavailable' },
-      { key: 'birthDate', label: 'Birth date', masked: true, maskedValue: 'Hidden',
-        reveal: 'never', neverShownNote: 'Never shown here.' },
-      { key: 'phone', label: 'Phone', masked: true, maskedValue: 'Hidden',
-        reveal: 'unavailable', unavailableNote: 'No source can reveal this yet.' }
+  summary: { fields: USER_ACCOUNT_FIELDS },
+  record: { fields: USER_ACCOUNT_FIELDS },
+  activity: {
+    windowDays: 30,
+    events: [
+      { label: 'Training plan opened', occurredAt: ago(74 * MINUTE), tone: 'ok' },
+      { label: 'Workout logging opened', occurredAt: ago(31 * HOUR), tone: 'ok' }
     ]
   },
-  record: {
-    fields: [
-      { key: 'contactEmail', label: 'Contact email', masked: false,
-        value: 'athlete.identity@example.invalid', reveal: 'unavailable' },
-      { key: 'birthDate', label: 'Birth date', masked: true, maskedValue: 'Hidden',
-        reveal: 'never', neverShownNote: 'Never shown here.' },
-      { key: 'phone', label: 'Phone', masked: true, maskedValue: 'Hidden',
-        reveal: 'unavailable', unavailableNote: 'No source can reveal this yet.' }
-    ],
-    note: 'Only operational support fields are shown.'
-  },
-  activity: { windowDays: 30, events: [] },
-  devices: [],
+  devices: [
+    { label: 'iPhone', os: 'iOS 26', lastSeenAt: ago(75 * MINUTE), appVersion: null }
+  ],
   billing: {
     fields: [
-      { key: 'billingEmail', label: 'Billing email', masked: false,
-        value: 'billing.identity@example.invalid', reveal: 'unavailable' }
+      plain('tier', 'Tier', 'pro'),
+      plain('billingStatus', 'Subscription status', 'active'),
+      plain('billingPlatform', 'Store', 'apple'),
+      plain('billingCycle', 'Billing cycle', 'monthly'),
+      plain('currentPeriodStart', 'Period start', ago(21 * DAY)),
+      plain('currentPeriodEnd', 'Period end', ahead(9 * DAY))
     ]
   },
-  access: { windowDays: 30, entries: [] },
+  access: {
+    windowDays: 90,
+    entries: [
+      { occurredAt: ago(2 * HOUR), actor: 'ian@example.invalid', fields: 'Summary only',
+        reason: 'Support ticket 1042', revealed: false },
+      { occurredAt: ago(2 * DAY), actor: 'anthony@example.invalid', fields: 'Email',
+        reason: 'Support ticket 1038', revealed: true }
+    ]
+  },
   supportActions: { available: [] }
+};
+
+/* An account the API knows little about: no subscription, no phone, no
+   activity shared, no access record sent and no confirmation that this open
+   was recorded. Every card has to say which of those it is. */
+const USER_DETAIL_PARTIAL = {
+  reference: USER_REF,
+  kind: 'athlete',
+  state: USER_STATE,
+  tier: { key: 'free', label: 'Free', brand: false },
+  memberSince: null,
+  summary: { fields: [USER_ACCOUNT_FIELDS[0], plain('authProvider', 'Sign-in method', 'email')] },
+  record: { fields: [USER_ACCOUNT_FIELDS[0], plain('authProvider', 'Sign-in method', 'email')] },
+  devices: [],
+  billing: { fields: [] },
+  supportActions: { available: [] }
+};
+
+const USER_REVEAL = {
+  email: USER_EMAIL,
+  displayName: USER_NAME
+};
+
+/* The scenes the users pane can be driven into by scripts/shot-style callers.
+   Anything else answers the one account above. */
+const USER_SCENES = {
+  many: { lookup: USER_LOOKUP_MANY },
+  none: { lookup: USER_LOOKUP_NONE },
+  partial: { detail: USER_DETAIL_PARTIAL },
+  error: { lookup: { __status: 503, body: { error: { code: 'ops_unavailable', message: 'The lookup service did not answer.' } } } }
 };
 
 const INTEGRATIONS = {
@@ -664,8 +759,14 @@ const COST_CATEGORIES = {
    server in scripts/ passes stub(url.pathname) alone, so a page that requests
    that URL is still served the billed month. Both generations of
    the pane print `availability.detail` verbatim into the card they draw for
-   it, so that detail is a fixture value on the page, not pane prose. */
-const COSTS = costsPayload();
+   it, so that detail is a fixture value on the page, not pane prose.
+
+   The days do not bill alike: against a flat month the daily line the Today
+   tile draws is a straight rule, which would look right whether or not it
+   plotted its values. */
+const COSTS = costsPayload({
+  dayScale: (day) => 0.8 + day * 0.02 + (day % 3) * 0.06,
+});
 
 const COSTS_NOT_PUBLISHED = {
   availability: {
@@ -690,9 +791,234 @@ const PROBLEM = {
      (Stadiora/Aria#10461). */
   workPane: 'jobs-live', workPaneLabel: 'Happening now',
   detectedAt: ago(15 * MINUTE), firedAt: ago(13 * MINUTE),
-  acknowledgedAt: null, acknowledgedBy: null,
+  acknowledgedAt: null, acknowledgedBy: null, acknowledgedByEmail: null,
   closedAt: null, closeReason: null, closedBy: null,
   notificationsFailed: 0, events: []
+};
+
+/* The calm day, for the Today page: nothing critical, one cost problem that
+   somebody has already picked up. Served with options.scene = 'calm'. */
+const PROBLEM_CALM = Object.assign({}, PROBLEM, {
+  id: 'prb_2', reference: 'AO-131', severity: 'warning', status: 'acknowledged',
+  category: 'cost', title: 'Cloud costs up',
+  description: 'Spend over the last day is above its usual range.',
+  ruleKey: 'cost_anomaly', ruleTitle: 'Unusual cost for a service',
+  workPane: 'spend', workPaneLabel: 'Cloud spend',
+  detectedAt: ago(2 * DAY), firedAt: ago(2 * DAY),
+  acknowledgedAt: ago(DAY), acknowledgedBy: 'adm_op',
+  acknowledgedByEmail: 'anthony@ops.invalid'
+});
+
+/* Thirty days of people per day, newest last. Mobile's newest day is its best
+   in the window and Coaches Web's is not, so both answers to the "best day"
+   rule are on the page. */
+const MOBILE_DAILY = [12, 15, 14, 17, 16, 19, 18, 17, 20, 22, 19, 21, 23, 20, 22,
+  25, 24, 22, 26, 27, 25, 24, 28, 30, 26, 29, 31, 28, 33, 37];
+const COACHES_DAILY = [4, 5, 4, 6, 5, 7, 6, 5, 7, 8, 6, 7, 8, 6, 7,
+  9, 8, 7, 8, 9, 7, 6, 8, 9, 7, 8, 9, 8, 7, 9];
+
+/* Growth reads the last seven of these, so the two ends are the same figures
+   the page prints: Mobile climbs to a week high on the newest day, Coaches Web
+   stays low and flat. */
+const MOBILE_WEEK = [17, 19, 16, 22, 24, 27, 31];
+const COACHES_WEEK = [4, 5, 5, 6, 5, 7, 8];
+
+/* The Mondays a window holds whole weeks of, as the route labels them
+   ("5 Oct"): a signup week counts only when all seven of its days are inside
+   the window. The window is thirty days ending yesterday, so the first of
+   these is the first Monday on or after its start and the last is the last
+   one that ends before it does. */
+const cohortWeeks = () => {
+  const start = Date.parse(dayStartIso(30 * DAY));
+  const end = Date.parse(dayStartIso(0));
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const weeks = [];
+  for (let t = start; t + 7 * DAY <= end; t += DAY) {
+    const d = new Date(t);
+    if (d.getUTCDay() === 1) weeks.push(`${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`);
+  }
+  return weeks.slice(0, 3);
+};
+const COHORT_ROWS = (weeks) => {
+  const cells = [
+    { size: 10, cells: [{ basisPoints: 6000, returned: 6 }, { basisPoints: 5000, returned: 5 }] },
+    { size: 12, cells: [{ basisPoints: 5833, returned: 7 }, { state: 'not_aged' }] },
+    { size: 6, cells: [{ state: 'not_aged' }, { state: 'not_aged' }] }
+  ];
+  return weeks.map((label, i) => Object.assign({ label }, cells[i]));
+};
+
+/* `big` is the same two apps over a population that clears the reporting
+   floor, which Aria does not have today. Every count moves with it, so a
+   rate, its numerator and its denominator still agree. */
+const APP_MOBILE = (week, big) => ({
+  app: 'mobile', label: 'Mobile', tone: 'mobile', subtitle: 'Athlete app',
+  coverageBasisPoints: week ? 9400 : 9200,
+  metrics: [
+    { label: 'Active people', kind: 'count', value: big ? 120 : 39 },
+    { label: 'Sessions', kind: 'count', value: big ? (week ? 260 : 940) : (week ? 86 : 308) },
+    { label: 'Sessions per person', kind: 'decimal', digits: 1,
+      value: big ? (week ? 2.2 : 7.8) : (week ? 2.2 : 7.9),
+      numerator: big ? (week ? 260 : 940) : (week ? 86 : 308), denominator: big ? 120 : 39 },
+    { label: 'Opened a feature', kind: 'rate', value: big ? 6500 : 6410,
+      numerator: big ? 78 : 25, denominator: big ? 120 : 39 }
+  ],
+  trend: { label: 'Active people per day, Mobile', color: 's1',
+    values: week ? MOBILE_WEEK : MOBILE_DAILY }
+});
+const APP_COACHES = (week, big) => ({
+  app: 'coaches', label: 'Coaches Web', tone: 'coaches', subtitle: 'Coach workspace',
+  coverageBasisPoints: 10000,
+  metrics: [
+    { label: 'Active people', kind: 'count', value: big ? 64 : 9 },
+    { label: 'Sessions', kind: 'count', value: big ? (week ? 150 : 410) : (week ? 21 : 36) },
+    { label: 'Sessions per person', kind: 'decimal', digits: 1,
+      value: big ? (week ? 2.3 : 6.4) : (week ? 2.3 : 4),
+      numerator: big ? (week ? 150 : 410) : (week ? 21 : 36), denominator: big ? 64 : 9 },
+    { label: 'Opened a feature', kind: 'rate', value: big ? 6875 : 7778,
+      numerator: big ? 44 : 7, denominator: big ? 64 : 9 }
+  ],
+  trend: { label: 'Active people per day, Coaches Web', color: 's2',
+    values: week ? COACHES_WEEK : COACHES_DAILY }
+});
+
+/* Each count is of that app's own people: 39 on Mobile and 9 on Coaches Web,
+   both under the reporting floor, so the page draws the counts and withholds
+   the shares. FEATURES_READY is the same rows over 120 and 64 people, which is
+   what draws a meter. */
+const FEATURES = {
+  hint: 'Only people who opened a feature are counted.',
+  rows: [
+    { label: 'Training plan', app: 'Mobile', color: 's1', basisPoints: 5385, users: 21, denominator: 39 },
+    { label: 'Aria chat', app: 'Mobile', color: 's1', basisPoints: 4103, users: 16, denominator: 39 },
+    { label: 'Workout logging', app: 'Mobile', color: 's1', basisPoints: 3333, users: 13, denominator: 39 },
+    { label: 'Program builder', app: 'Coaches Web', color: 's2', basisPoints: 7778, users: 7, denominator: 9 },
+    { label: 'Athlete roster', app: 'Coaches Web', color: 's2', basisPoints: 6667, users: 6, denominator: 9 }
+  ],
+  note: 'People who opened each feature in the window.'
+};
+const FEATURES_READY = Object.assign({}, FEATURES, {
+  rows: [
+    { label: 'Training plan', app: 'Mobile', color: 's1', basisPoints: 5500, users: 66, denominator: 120 },
+    { label: 'Aria chat', app: 'Mobile', color: 's1', basisPoints: 4083, users: 49, denominator: 120 },
+    { label: 'Workout logging', app: 'Mobile', color: 's1', basisPoints: 3333, users: 40, denominator: 120 },
+    { label: 'Program builder', app: 'Coaches Web', color: 's2', basisPoints: 6875, users: 44, denominator: 64 },
+    { label: 'Athlete roster', app: 'Coaches Web', color: 's2', basisPoints: 5938, users: 38, denominator: 64 }
+  ]
+});
+
+const usageWindow = (range, days) => ({
+  range, start: dayStartIso(days * DAY), endExclusive: dayStartIso(0),
+  days, grain: 'day', timezone: 'UTC',
+  rollupsComputedAt: ago(5 * HOUR), reportingStart: utcDay(days * DAY),
+  daysCovered: days, daysMissingRollups: []
+});
+
+/* The real small-population shape. The route answers `insufficient` under
+   fifty active people, the sentence is the route's own, and every count still
+   arrives beside it: the floor is about rates, not counts. Aria has fewer than
+   fifty active people, so this is the state every pane meets in practice. */
+const USAGE_FLOOR = 50;
+const insufficientAnswer = (people, days) => ({
+  state: 'insufficient',
+  detail: `${people} people were active in the last ${days} days, which is under the ${USAGE_FLOOR} we report rates from.`
+});
+
+const USAGE_BASE = {
+  asOf: ago(HOUR),
+  filters: { app: 'all', env: 'production' },
+  reportingFloor: USAGE_FLOOR,
+  consent: { enforcedAt: 'ingest',
+    detail: 'Only accounts that turned usage analytics on are counted.' },
+  availability: insufficientAnswer(44, 7),
+  notReporting: []
+};
+
+/* The thirty day answer: the signup weeks and who came back to them, and the
+   features opened. Usage detail reads this one by default. */
+const USAGE = Object.assign({}, USAGE_BASE, {
+  availability: insufficientAnswer(47, 30),
+  window: usageWindow('30d', 30),
+  apps: [APP_MOBILE(false), APP_COACHES(false)],
+  features: FEATURES,
+  cohorts: [
+    { app: 'mobile', label: 'Mobile', offsets: ['W1', 'W2'], rows: COHORT_ROWS(cohortWeeks()) },
+    { app: 'coaches', label: 'Coaches Web', offsets: ['W1', 'W2'], rows: [] }
+  ]
+});
+
+/* The seven day answer: the daily lines, the people and sessions in the week,
+   and the features opened. Served when the range asked for is 7d. */
+const USAGE_WEEK = Object.assign({}, USAGE_BASE, {
+  features: FEATURES,
+  window: usageWindow('7d', 7),
+  apps: [APP_MOBILE(true), APP_COACHES(true)],
+  cohorts: []
+});
+
+/* The same two answers over a population that clears the reporting floor,
+   which Aria does not have today. Under the floor Usage detail draws every
+   count and withholds every share, so no feature meter is drawn; a sweep that
+   has to lay out the shares and the meters asks for these with
+   options.usage = 'ready'. Growth draws counts, so it draws the same page from
+   either, and scripts/ops-growth-v2.test.mjs holds that at 49 against 50
+   people. */
+const ready = (answer, week) => Object.assign({}, answer, {
+  availability: { state: 'ready', detail: '' },
+  apps: [APP_MOBILE(week, true), APP_COACHES(week, true)],
+  features: FEATURES_READY
+});
+const USAGE_READY = ready(USAGE, false);
+const USAGE_WEEK_READY = ready(USAGE_WEEK, true);
+
+/* GET /api/ops/growth as the backend sends it (Stadiora/Aria#16456, with the
+   `daily` list from #16497): eight oldest-first weekly windows of new
+   accounts, the paying count now and the weekly and daily snapshots behind it.
+   The window ends at today's 00:00 UTC, so the last daily day is today.
+
+   New accounts are 9 against 6 the week before and paying subscribers 37
+   against 33, so Growth reads "+3" and "+4". Thirty-seven is above all 56
+   earlier daily counts, which is what Today needs to call it the most in 8
+   weeks. */
+const PAYING_DAILY = Array.from({ length: 57 }, (_, i) => (i < 49
+  ? 22 + Math.floor((i * 10) / 48)
+  : [33, 33, 34, 34, 35, 36, 36, 37][i - 49]));
+const payingDay = (i, count) => {
+  const day = utcDay((56 - i) * DAY);
+  return { day, count, capturedAt: `${day}T00:05:00.000Z` };
+};
+const ACCOUNT_WEEKS = [4, 5, 3, 6, 5, 7, 6, 9].map((count, k) => ({
+  start: utcDay((56 - 7 * k) * DAY), endExclusive: utcDay((49 - 7 * k) * DAY), count
+}));
+const GROWTH = {
+  asOf: ago(HOUR), timezone: 'UTC',
+  newAccounts: {
+    current: ACCOUNT_WEEKS[7], previous: ACCOUNT_WEEKS[6], weeks: ACCOUNT_WEEKS,
+    source: 'users.createdAt', coverage: 'surviving_accounts'
+  },
+  payingSubscribers: {
+    current: { count: 37, asOf: ago(HOUR) },
+    previous: payingDay(49, PAYING_DAILY[49]),
+    weeks: Array.from({ length: 8 }, (_, k) => payingDay(7 * k, PAYING_DAILY[7 * k])),
+    daily: PAYING_DAILY.map((count, i) => payingDay(i, count)),
+    historyBeginsAt: `${utcDay(56 * DAY)}T00:05:00.000Z`,
+    source: 'subscriptions', historySource: 'telemetry_metric_rollups.paying_subscribers'
+  }
+};
+
+/* The answers a backend that is not yet this one gives, for the pages that
+   have to leave a tile out rather than invent it. `gap` is a day nobody
+   counted among the 56 before today, `older` is a backend that predates
+   `daily`, and `no-history` is a week with nothing captured to compare to. */
+const growthAnswer = (kind) => {
+  const answer = JSON.parse(JSON.stringify(GROWTH));
+  if (kind === 'gap') answer.payingSubscribers.daily[30] = { ...payingDay(30, null), capturedAt: null };
+  if (kind === 'older') delete answer.payingSubscribers.daily;
+  if (kind === 'no-history') {
+    answer.payingSubscribers.previous = { ...answer.payingSubscribers.previous, count: null, capturedAt: null };
+    answer.newAccounts.previous = { ...answer.newAccounts.previous, count: null };
+  }
+  return answer;
 };
 
 /* One window of run history, for What happened. Stadiora/Aria#5563 moved that
@@ -749,6 +1075,161 @@ const RUNS = {
   truncated: false
 };
 
+const REVIEW_ITEM = {
+  reviewItemId: 'review-item.browser-training',
+  outcomeDigest: 'a'.repeat(64),
+  criterionDigest: 'b'.repeat(64),
+  resultDigest: 'c'.repeat(64),
+  status: 'open',
+  rubric: {
+    statement: 'Judge the rubric only.',
+    grading: { method: 'qualified_human' },
+    authority: { domain: 'training' }
+  },
+  evidence: {
+    outcomePreview: 'sha256:' + 'a'.repeat(64),
+    evidenceRefs: ['synthetic.browser.review'],
+    comments: ['Synthetic browser review fixture.']
+  },
+  redactions: ['candidateIdentity', 'baselineIdentity', 'modelFamily', 'modelConfig'],
+  labelCounts: { submitted: 0, disputes: 0, adjudications: 0 }
+};
+
+/* The last day, listed in full: 25 finished runs, none cancelled, one failed.
+   Aria AI draws its chart and its per-job table from the list itself, and only
+   when the list adds up to the summary, so a summary over a two-run list would
+   leave both undrawn. The finish times sit in twelve two-hour bins of the
+   window (0 1 1 2 1 3 2 2 3 4 3 3), which is the chart the pane shows. */
+const DAY_BINS = [0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 3];
+const DAY_MIX = [
+  { value: 'training_program', label: 'Training program', runs: 12 },
+  { value: 'nutrition_plan', label: 'Nutrition plan', runs: 7 },
+  { value: 'meal_photo', label: 'Meal photo', runs: 6 }
+];
+const DAY_KINDS = [];
+for (let round = 0; DAY_KINDS.length < 25; round++) {
+  for (const kind of DAY_MIX) if (round < kind.runs) DAY_KINDS.push(kind);
+}
+const DAY_FAILED_AT = DAY_KINDS.map((kind) => kind.value).lastIndexOf('meal_photo');
+const DAY_RUNS = (() => {
+  const runs = [];
+  DAY_BINS.forEach((count, bin) => {
+    for (let k = 0; k < count; k++) {
+      const n = runs.length;
+      const kind = DAY_KINDS[n];
+      const failed = n === DAY_FAILED_AT;
+      runs.push({
+        jobId: `00000000-0000-4000-8000-${String(n + 1).padStart(12, '0')}`,
+        type: { value: kind.value, label: kind.label, labelled: true },
+        outcome: failed ? 'failed' : 'completed',
+        outcomeLabel: failed ? 'Failed' : 'Worked',
+        failureCode: failed ? 'model_timeout' : null,
+        retryable: failed ? true : null,
+        modelUsed: 'gpt-5-mini', queuedMs: 700, durationMs: 18_000,
+        finishedAt: new Date(NOW - DAY + bin * 2 * HOUR + 10 * MINUTE + k * 20 * MINUTE).toISOString(),
+        actions: { canCancel: false, cancelReason: 'Only queued or running jobs can be cancelled.',
+          canRetry: failed, retryReason: failed ? null : 'Only failed jobs can be retried.' }
+      });
+    }
+  });
+  return runs;
+})();
+const RUNS_DAY = Object.assign({}, RUNS, {
+  window: { range: '24h', startAt: ago(DAY), endExclusiveAt: ago(0) },
+  summary: {
+    runs: 25, completed: 24, failed: 1, canceled: 0, failureReasons: 1, unfinished: 0,
+    duration: { p50Ms: 18_000, measured: 25, total: 25 },
+    queued: { p50Ms: 700, measured: 25, total: 25 }
+  },
+  facets: {
+    types: DAY_MIX.map((kind) => ({ value: kind.value, label: kind.label, labelled: true, runs: kind.runs })),
+    outcomes: [
+      { value: 'completed', label: 'Worked', runs: 24 },
+      { value: 'failed', label: 'Failed', runs: 1 }
+    ]
+  },
+  failures: [
+    { failureCode: 'model_timeout', runs: 1, retryable: true,
+      firstSeenAt: DAY_RUNS[DAY_FAILED_AT].finishedAt, lastSeenAt: DAY_RUNS[DAY_FAILED_AT].finishedAt,
+      byType: [{ type: { value: 'meal_photo', label: 'Meal photo', labelled: true }, runs: 1 }] }
+  ],
+  runs: DAY_RUNS,
+  truncated: false
+});
+
+/* The Health page's own day, served with options.scene = 'health': nine checks
+   of which seven are reporting and two have no samples yet, two jobs running
+   and one waiting, twenty-four of twenty-five runs worked in the last day, and
+   the one acknowledged cost problem 'calm' serves. Every figure is the one the
+   Health mock draws. */
+const RULES_HEALTH = Array.from({ length: 9 }, (_, n) => ({
+  ruleKey: 'check_' + (n + 1), title: 'Check ' + (n + 1), scopeDescription: 'Per request type',
+  thresholdLabel: 'below 95% for 10m', channels: ['teams'], enabled: true,
+  lastEvaluationStatus: n < 7 ? 'ok' : 'insufficient_data',
+  lastInsufficientReason: n < 7 ? null : 'below_minimum_samples',
+  lastEvaluatedAt: ago(5 * MINUTE)
+}));
+
+const JOBS_HEALTH = {
+  generatedAt: ago(0),
+  recording: { state: 'recording', lastRecordedAt: ago(2 * MINUTE) },
+  queue: {
+    open: 3,
+    byState: [{ state: 'queued', jobs: 1 }, { state: 'running', jobs: 2 }, { state: 'canceling', jobs: 0 }],
+    lanes: []
+  },
+  workingSet: {
+    limit: 50, returned: 3, truncated: false,
+    jobs: [
+      { id: 'job_h1', jobType: 'training_plan', lane: 'background', state: 'running', progress: 42,
+        progressGrade: 'healthy', ageMs: 12000, queuedMs: 1000, runningMs: 11000 },
+      { id: 'job_h2', jobType: 'nutrition_plan', lane: 'background', state: 'running', progress: 71,
+        progressGrade: 'healthy', ageMs: 9000, queuedMs: 1000, runningMs: 8000 },
+      { id: 'job_h3', jobType: 'meal_photo', lane: 'gpu', state: 'queued', progress: 0,
+        progressGrade: null, ageMs: 4000, queuedMs: 4000, runningMs: null }
+    ]
+  },
+  attention: { completeness: 'whole_queue', stuck: [], abandoned: [] },
+  throughput: null, baseline: null, capacity: { slots: null, reason: 'Nothing records worker capacity.' }
+};
+
+const RUNS_HEALTH = Object.assign({}, RUNS_DAY, {
+  summary: {
+    runs: 25, completed: 24, failed: 1, canceled: 0, failureReasons: 1, unfinished: 0,
+    duration: { p50Ms: 18000, measured: 25, total: 25 },
+    queued: { p50Ms: 900, measured: 25, total: 25 }
+  },
+  runs: [
+    { jobId: '11111111-1111-4111-8111-aaaaaaaaaaaa',
+      type: { value: 'training_plan', label: 'Training plan', labelled: true },
+      outcome: 'completed', outcomeLabel: 'Worked', failureCode: null, retryable: null,
+      modelUsed: 'gpt-5-mini', queuedMs: 700, durationMs: 18000, finishedAt: ago(2 * MINUTE),
+      actions: { canCancel: false, cancelReason: null, canRetry: false, retryReason: null } },
+    { jobId: '22222222-2222-4222-8222-bbbbbbbbbbbb',
+      type: { value: 'nutrition_plan', label: 'Nutrition plan', labelled: true },
+      outcome: 'completed', outcomeLabel: 'Worked', failureCode: null, retryable: null,
+      modelUsed: 'gpt-5-mini', queuedMs: 700, durationMs: 14000, finishedAt: ago(6 * MINUTE),
+      actions: { canCancel: false, cancelReason: null, canRetry: false, retryReason: null } },
+    { jobId: '33333333-3333-4333-8333-cccccccccccc',
+      type: { value: 'meal_photo', label: 'Meal photo', labelled: true },
+      outcome: 'failed', outcomeLabel: 'Failed', failureCode: 'model_timeout', retryable: true,
+      modelUsed: 'gpt-5-mini', queuedMs: 1400, durationMs: 6000, finishedAt: ago(23 * MINUTE),
+      actions: { canCancel: false, cancelReason: null, canRetry: true, retryReason: null } }
+  ]
+});
+
+/* What is waiting for a person to rate it: three open items, the first being
+   the one the review pane's own markers are taken from. */
+const REVIEW_QUEUE = [
+  REVIEW_ITEM,
+  { ...REVIEW_ITEM, reviewItemId: 'review-item.browser-nutrition',
+    rubric: { ...REVIEW_ITEM.rubric, statement: 'Judge whether the meal swap keeps the protein target.',
+      authority: { domain: 'nutrition' } } },
+  { ...REVIEW_ITEM, reviewItemId: 'review-item.browser-photo',
+    rubric: { ...REVIEW_ITEM.rubric, statement: 'Judge whether the portion estimate matches the photo.',
+      authority: { domain: 'nutrition' } } }
+];
+
 const RUN_REVEAL = {
   jobId: '22222222-2222-4222-8222-222222222222',
   jobType: 'video_analysis',
@@ -786,6 +1267,41 @@ const RUN_REVEAL = {
   },
 };
 
+/* The schools router answers the bare payload, with no { data } wrapper, so
+   the two shapes below are returned as they are. Every name is invented. */
+const SCHOOL_CAPABILITIES = [
+  'viewInstitution', 'manageInstitution', 'manageInstitutionOrganizations',
+  'manageInstitutionLocations', 'viewInstitutionReports', 'messageInstitution',
+  'approveEducation'
+];
+const schoolRow = (id, name, displayName, city, primary, secondary, version, published) => ({
+  school: {
+    id, name, displayName, city, crestUrl: null, logoPalette: null,
+    colors: { primary, secondary },
+    welcome: { en: `Welcome to ${displayName} Athletics`, es: '', pt: '' },
+    version
+  },
+  published
+});
+const SCHOOL_ROWS = [
+  schoolRow(42, 'Colegio Monteverde', 'Monteverde', 'San José', '#2F6AD0', '#D7263D', 7, true),
+  schoolRow(43, 'Escuela Bilingüe Arenal', 'Arenal Bilingüe', 'La Fortuna', '#1F7A4D', '#D7263D', 3, false),
+  schoolRow(44, 'Liceo del Valle', 'Liceo del Valle', 'Cartago', '#8E1F3A', '#2F6AD0', 12, true),
+  schoolRow(45, 'Northfield Academy', 'Northfield', 'Austin', '#1E3A8A', '#D7263D', 1, false),
+  schoolRow(46, 'Preparatoria Sierra Alta', 'Sierra Alta', 'Monterrey', '#0F766E', '#D7263D', 5, false)
+];
+const SCHOOLS_LIST = { schools: SCHOOL_ROWS, nextOffset: null };
+const schoolDetail = (id) => {
+  const row = SCHOOL_ROWS.find((r) => r.school.id === id);
+  if (!row) return null;
+  return {
+    school: row.school,
+    contract: { contracted: row.published, contractedStudentCount: null, activeCoveredStudents: null },
+    published: row.published,
+    administrators: [{ userId: 2291, capabilities: SCHOOL_CAPABILITIES }]
+  };
+};
+
 /* ------------------------------------------------- proof the pane drew itself */
 
 /* One thing per pane that only that pane's LOADED state puts on the page.
@@ -819,9 +1335,14 @@ const RUN_REVEAL = {
    same terms as the fixtures they are taken from, and a pane remodel that
    moves one is meant to come past this file. */
 const PROOF = {
-  /* SUMMARY.people.platform.active and SUMMARY.release.platforms[0].versionName,
-     both of which the failure card replaces with "Not reported". */
-  overview: ['1,102', SUMMARY.release.platforms[0].versionName],
+  /* The platform's distinct count and its change on the week before, both of
+     which the failure card replaces with words. */
+  overview: ['44', '+12 vs last week'],
+  /* What worked in the last day over what finished, and the week's change in
+     AI runs. Both come off the runs and the summary above and both are replaced
+     by words when the pane cannot read them, which is what its failure and
+     empty states print. */
+  delivery: ['24 / 25', '+25 vs last week'],
   /* The id of the first job in the working set, which only the job table
      prints, and the worker-load sentence, which the route sends as prose and
      the pane prints verbatim. Both are absent until a reading is drawn. */
@@ -830,22 +1351,36 @@ const PROOF = {
      printed verbatim. Absent from every empty state this pane has and from
      its failure card, none of which names a failure code or a model. */
   history: [RUNS.failures[0].failureCode, RUNS.runs[0].modelUsed],
-  /* The drill-down link the workPane rename restored, and the problem's own
-     reference. Both sit in the action row the narrow-viewport sweep
-     measures. */
-  alerts: [PROBLEM.workPaneLabel, PROBLEM.reference],
-  analytics: ['No app reported over this window'],
-  /* The top row of the category and the service cut, which the pane prints
-     verbatim as row labels and which neither its empty cards nor its failure
-     card name. */
-  spend: [COSTS.views.category.rows[0].label, COSTS.views.service.rows[0].label],
+  /* Health: the worst problem's title and the count of checks reporting, both
+     drawn only once the problems and the rules have been read. Problems: the
+     drill-down link the workPane rename restored, and the problem's own
+     reference, both in the action row the narrow-viewport sweep measures. */
+  alerts: [PROBLEM.title, 'checks reporting'],
+  problems: [PROBLEM.workPaneLabel, PROBLEM.reference],
+  /* Mobile's sessions over the week and the second app's name, neither of
+     which is on the empty state or the failure card. Read off the ready
+     answer, because the sweeps that take these markers ask for that one. */
+  analytics: [String(USAGE_WEEK_READY.apps[0].metrics[1].value), USAGE_WEEK_READY.apps[1].label],
+  /* Mobile's sessions over the thirty days and the second app's name, which
+     only the usage rows print. */
+  usage: [String(USAGE_READY.apps[0].metrics[1].value), USAGE_READY.apps[1].label],
+  /* Two rows of the category cut, which neither the pane's empty cards nor its
+     failure card name. The pane prints the five known categories under the
+     short names the approved layout uses (AI and models is "AI & models",
+     Application compute is "Compute"), so the markers are those names: the
+     largest row and the smallest of the stub's five. */
+  spend: ['AI & models', 'Compute'],
   evals: ['Check a dataset declaration', 'Quarantine evidence'],
+  review: [REVIEW_ITEM.rubric.statement],
   releases: [RELEASES.sources[0].label, RELEASES.sources[1].label],
   users: ['Nothing looked up yet'],
+  /* The list's own count line and the first school's name, neither of which
+     the empty, no-match or read-failed card prints. */
   /* The first failed run's key, which only the failed-runs table prints, and
      the hero's named provider sentence. Neither is in the loading, empty or
      failure states. */
   wearables: [WEARABLE_SYNC.failedRuns[0].runKey, 'Polar is rate-limited.'],
+  schools: [`Showing ${SCHOOL_ROWS.length} schools`, SCHOOL_ROWS[0].school.name],
   settings: [
     ADMINS[0].email,
     AUDIT[0].reason,
@@ -857,10 +1392,47 @@ const PROOF = {
 };
 
 
+const HOSTILE_MODERATION_TEXT = '<img src=x onerror=alert(1)> </script><svg onload=alert(2)> &lt;img src=x onerror=alert(3)&gt; &#60;script&#62; " autofocus onfocus=alert(4)';
+const MODERATION_REPORTS = [
+  { id: 1, targetType: 'post', target: { caption: HOSTILE_MODERATION_TEXT,
+    evidence: { snapshot: { caption: HOSTILE_MODERATION_TEXT }, media: [] } } },
+  { id: 2, targetType: 'chat_message', target: { kind: 'chat_message',
+    evidence: {
+      id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', reportId: 2,
+      originalMessageId: '11111111-2222-3333-4444-555555555555',
+      originalConversationId: '66666666-7777-8888-9999-aaaaaaaaaaaa',
+      reportedSenderUserId: 102, messageKind: 'text',
+      contextSnapshot: { version: 1, messages: [
+        { originalMessageId: 'bbbbbbbb-cccc-dddd-eeee-ffffffffffff',
+          speakerRole: 'reporter', kind: 'text', body: 'Synthetic reporter conversation context',
+          payloadType: null, payloadSnapshot: null, createdAt: '2026-10-30T12:00:00Z',
+          editedAt: null, deletedAt: null, attachments: [] },
+        { originalMessageId: '11111111-2222-3333-4444-555555555555',
+          speakerRole: 'reported_sender', kind: 'text', body: HOSTILE_MODERATION_TEXT,
+          payloadType: null, payloadSnapshot: null, createdAt: '2026-10-30T12:01:00Z',
+          editedAt: null, deletedAt: null, attachments: [] }
+      ] },
+      capturedAt: '2026-10-30T12:02:00Z', retentionExpiresAt: '2028-10-30T12:02:00Z',
+      media: []
+    } } },
+  { id: 3, targetType: 'profile', target: { displayName: HOSTILE_MODERATION_TEXT } }
+].map((item) => ({
+  ...item, status: 'open', category: 'safety', note: HOSTILE_MODERATION_TEXT,
+  actionDueAt: ahead(2 * HOUR),
+  notifications: [
+    { channel: 'teams', status: 'delivered' },
+    { channel: 'email', status: 'failed', failureReason: 'unconfigured' }
+  ]
+}));
+
 /* `search` is optional. Only /api/ops/costs reads it: `?stub=not_published`
    answers with the period that has not published yet instead of the billed
-   month. */
-function stub(pathname, search) {
+   month. `options.usage = 'ready'` answers /api/ops/usage over a population
+   above the reporting floor; the default is the small one Aria really has.
+   `options.growth` ('gap', 'older' or 'no-history') answers /api/ops/growth
+   as a backend with a hole in its history, without `daily`, or with no week
+   to compare to would; the default is the full answer. */
+function stub(pathname, search, options = {}) {
   if (pathname.startsWith('/api/ops/auth/refresh') || pathname.startsWith('/api/ops/auth/login')) {
     return { data: {
       accessToken: 'stub-access', expiresIn: 900, refreshToken: 'stub-refresh-2',
@@ -874,9 +1446,21 @@ function stub(pathname, search) {
       authTime: Math.floor(NOW / 1000), reauthWindowSeconds: 900
     } };
   }
+  if (pathname === '/api/ops/moderation/reports') {
+    const afterId = Number(new URLSearchParams(search || '').get('afterId') || 0);
+    return { data: { items: MODERATION_REPORTS.filter((item) => item.id > afterId), nextCursor: null } };
+  }
+  if (/^\/api\/ops\/moderation\/reports\/\d+\/actions$/.test(pathname)) {
+    const action = options.body?.action;
+    if (!['remove', 'eject', 'dismiss'].includes(action)) throw new Error('Moderation stub requires a decision action');
+    return { data: {
+      reportId: Number(pathname.split('/')[5]), action,
+      status: action === 'dismiss' ? 'dismissed' : 'resolved', authorEjected: action === 'eject'
+    } };
+  }
   if (pathname.startsWith('/api/ops/alerts/rules')) {
     return { data: {
-      rules: RULES.map((r) => Object.assign({
+      rules: (options.scene === 'health' ? RULES_HEALTH : RULES).map((r) => Object.assign({
         severity: 'warning', category: 'ai_reliability',
         lastInsufficientReason: null, lastEvaluatedAt: ago(2 * MINUTE), lastFiredAt: null
       }, r)),
@@ -906,7 +1490,8 @@ function stub(pathname, search) {
     } };
   }
   if (pathname.startsWith('/api/ops/alerts/problems')) {
-    return { data: { problems: [PROBLEM] } };
+    const calm = options.scene === 'calm' || options.scene === 'health';
+    return { data: { problems: [calm ? PROBLEM_CALM : PROBLEM] } };
   }
   if (/^\/api\/ops\/jobs\/[^/]+\/cancel$/.test(pathname)) {
     return { data: { jobId: pathname.split('/')[4], status: 'canceled' } };
@@ -918,15 +1503,42 @@ function stub(pathname, search) {
       status: 'queued',
     } };
   }
-  if (pathname.startsWith('/api/ops/jobs')) return { data: JOBS };
+  if (pathname.startsWith('/api/ops/jobs')) return { data: options.scene === 'health' ? JOBS_HEALTH : JOBS };
+  if (pathname === '/api/ops/wearable-sync') return { data: WEARABLE_SYNC };
   if (/^\/api\/ops\/runs\/[^/]+\/reveal$/.test(pathname)) return { data: RUN_REVEAL };
-  if (pathname === '/api/ops/runs') return { data: RUNS };
+  if (pathname === '/api/ops/runs') {
+    const range = new URLSearchParams(search || '').get('range');
+    if (range === '24h') return { data: options.scene === 'health' ? RUNS_HEALTH : RUNS_DAY };
+    return { data: RUNS };
+  }
+  if (pathname.startsWith('/api/ops/usage')) {
+    const range = new URLSearchParams(search || '').get('range');
+    const populated = options.usage === 'ready';
+    if (range === '7d') return { data: populated ? USAGE_WEEK_READY : USAGE_WEEK };
+    return { data: populated ? USAGE_READY : USAGE };
+  }
+  if (pathname.startsWith('/api/ops/growth')) {
+    return { data: options.growth ? growthAnswer(options.growth) : GROWTH };
+  }
   if (pathname.startsWith('/api/ops/costs')) {
     const flag = new URLSearchParams(search || '').get('stub');
     return { data: flag === 'not_published' ? COSTS_NOT_PUBLISHED : COSTS };
   }
   if (pathname.startsWith('/api/ops/summary')) return { data: SUMMARY };
   if (pathname.startsWith('/api/ops/releases')) return { data: RELEASES };
+  if (pathname.startsWith('/api/ops/seval/admin/reviews/items/')) {
+    return { data: {
+      ...REVIEW_ITEM,
+      reviewerState: { submittedOwnLabel: false, otherLabelsVisible: false },
+      correction: { activeReviewId: null },
+      adjudication: { visible: false, eligible: false, reason: 'not_disputed' },
+      labels: [],
+      adjudications: []
+    } };
+  }
+  if (pathname.startsWith('/api/ops/seval/admin/reviews/queue')) {
+    return { data: { items: REVIEW_QUEUE, partial: false, omissions: [] } };
+  }
   if (pathname.startsWith('/api/ops/admins')) return { data: ADMINS };
   if (pathname === '/api/ops/settings/sessions') return { data: SESSION_SETTINGS };
   if (pathname.startsWith('/api/ops/sessions')) return { data: SESSIONS };
@@ -934,14 +1546,26 @@ function stub(pathname, search) {
   if (pathname === '/api/ops/settings/retention') return { data: RETENTION };
   if (pathname.startsWith('/api/ops/settings/cost-categories')) return { data: COST_CATEGORIES };
   if (pathname.startsWith('/api/ops/integrations')) return { data: INTEGRATIONS };
-  if (pathname.startsWith('/api/ops/users/lookup')) return { data: USER_LOOKUP };
-  if (pathname.startsWith('/api/ops/users/')) return { data: USER_DETAIL };
-  if (pathname === '/api/ops/wearable-sync') return { data: WEARABLE_SYNC };
+  if (pathname.startsWith('/api/ops/users/')) {
+    const scene = USER_SCENES[String(options.scene || '').replace(/^users-/, '')] || {};
+    if (pathname.startsWith('/api/ops/users/lookup')) return scene.lookup && scene.lookup.__status ? scene.lookup : { data: scene.lookup || USER_LOOKUP };
+    if (pathname.endsWith('/reveal')) {
+      const field = options.body?.field;
+      return { data: { field, value: USER_REVEAL[field] ?? null, expiresAt: ahead(2 * MINUTE), recorded: true } };
+    }
+    return { data: scene.detail || USER_DETAIL };
+  }
+  if (pathname === '/api/ops/schools') return SCHOOLS_LIST;
+  const schoolMatch = /^\/api\/ops\/schools\/(\d+)$/.exec(pathname);
+  if (schoolMatch) {
+    const detail = schoolDetail(Number(schoolMatch[1]));
+    return detail || { __status: 404, body: { error: { code: 'SCHOOL_NOT_FOUND' } } };
+  }
   return { data: {} };
 }
 
 export {
   NOW, ago, ahead, MINUTE, HOUR, DAY, utcDay,
-  ADMIN, SESSION, NARROW_BADGE, RULES, JOBS, SUMMARY, RELEASES,
-  ADMINS, SESSIONS, SESSION_SETTINGS, AUDIT, USER_LOOKUP, USER_DETAIL, INTEGRATIONS, RETENTION, COST_CATEGORIES, COSTS, COSTS_NOT_PUBLISHED, PROBLEM, RUNS, RUN_REVEAL, WEARABLE_SYNC, WEARABLE_SYNC_RECORDED, shiftWearableSync, PROOF, stub
+  ADMIN, SESSION, NARROW_BADGE, RULES, JOBS, SUMMARY, RELEASES, SCHOOL_ROWS, SCHOOLS_LIST, schoolDetail,
+    ADMINS, SESSIONS, SESSION_SETTINGS, AUDIT, USER_LOOKUP, USER_DETAIL, USER_LOOKUP_MANY, USER_LOOKUP_NONE, USER_DETAIL_PARTIAL, USER_REF, INTEGRATIONS, RETENTION, COST_CATEGORIES, COSTS, COSTS_NOT_PUBLISHED, PROBLEM, PROBLEM_CALM, RUNS, RUNS_DAY, RULES_HEALTH, JOBS_HEALTH, RUNS_HEALTH, REVIEW_QUEUE, USAGE, USAGE_WEEK, USAGE_READY, USAGE_WEEK_READY, GROWTH, growthAnswer, RUN_REVEAL, WEARABLE_SYNC, WEARABLE_SYNC_RECORDED, shiftWearableSync, REVIEW_ITEM, PROOF, MODERATION_REPORTS, HOSTILE_MODERATION_TEXT, stub
 };

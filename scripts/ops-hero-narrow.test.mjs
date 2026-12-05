@@ -42,24 +42,21 @@
  *
  * THE SUBJECT
  *
- * Two pages.
+ * Five pages.
  *
  * `/ops/shell-v2.html` is the only one that loads `ops/assets/aria.css` ALONE,
  * so the shared rule is the only thing standing between its hero and the
  * defect, and it carries the approved mock's hero markup verbatim (orb, title
  * block, `.hero-chips`) — the shape every v2 pane is built from.
  *
- * `/ops/settings.html` is a real pane, added when #10397 criterion 4 removed
- * the scoped `.hero > .hero-chips` copy from `ops/assets/pane-settings-v2.css`.
- * Until that removal the shared rule could not be observed doing anything on a
- * pane: an identical rule one sheet later in the cascade was winning, so the
- * page would have stayed correct with `aria.css:932` deleted. Removing a rule
- * and leaving nothing measuring the result is how the first half of this issue
- * was missed, so the page the removal exposed is now swept. Measured, with the
- * copy gone and `aria.css:932` deleted: 375px dark gives tracks `279px 0px` —
- * the title column is not narrowed, it is gone. With the shared rule present:
- * `46px 233px`. All twelve settings readings were byte-identical before and
- * after the copy came out.
+ * `/ops/settings.html`, `/ops/problems.html`, `/ops/releases.html` and
+ * `/ops/wearables.html` are the real panes that draw `.hero-chips`. Settings,
+ * problems and releases each carried a scoped copy of the rule until it was
+ * removed (#10397 criterion 4); with the copy there, an identical declaration
+ * one sheet later won on order and the page would have stayed correct with the
+ * shared rule deleted. Measured with the settings copy gone and the shared
+ * rule deleted: 375px dark gives tracks `279px 0px` — the title column is not
+ * narrowed, it is gone. With the shared rule present: `46px 233px`.
  *
  * It gates on a session and builds its hero from API data, so this file serves
  * `scripts/ops-api-stub.mjs` and seeds `ops-refresh` the way the other rendered
@@ -67,15 +64,10 @@
  *
  * NOT COVERED — deliberately, and measured rather than assumed:
  *
- *  - The other nine `/ops/*.html` pane pages. Three of them still carry an
- *    identical scoped copy of the rule this file binds — `pane-alerts-v2.css`,
- *    `pane-overview-v2.css` and `pane-releases-v2.css` (twice). While a copy is
- *    present the shared rule cannot be observed doing anything on that page:
- *    the pane sheet's identical declaration wins on order, so the hero would
- *    stay correct with `aria.css:932` deleted and a sweep of it would prove
- *    nothing about the rule. Those files belong to other agents and removing
- *    the copies is the rest of #10397 criterion 4; each page becomes worth
- *    sweeping here on the commit its copy comes out, and not before.
+ *  - The other pane pages. They do not draw `.hero-chips` (the panes that do
+ *    are the four above), so there is nothing here for them to measure. The
+ *    scoped copies of the rule that used to mask the shared one on problems and
+ *    releases are gone, which is what makes those two pages worth sweeping.
  *  - `.hero > .row:last-child`, the pre-existing sibling rule. No page in this
  *    repository ends a hero with a `.row`, so there is nothing to measure. It
  *    is untouched by this change.
@@ -110,7 +102,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
    back, so a reading taken at load would be of a hero that is not there yet. */
 const PAGES = [
   { url: '/ops/shell-v2.html', kind: 'shell', name: 'shell' },
-  { url: '/ops/settings.html', kind: 'pane', name: 'settings' }
+  { url: '/ops/settings.html', kind: 'pane', name: 'settings' },
+  { url: '/ops/problems.html', kind: 'pane', name: 'problems' },
+  { url: '/ops/releases.html', kind: 'pane', name: 'releases' },
+  { url: '/ops/wearables.html', kind: 'pane', name: 'wearables' }
 ];
 const SHELL = PAGES[0].url;
 const THEMES = ['dark', 'light'];
@@ -139,8 +134,8 @@ const EPS = 0.01;
    iterates shrinks with them: emptying NARROW took the floor from 12 to 4 and
    the suite stayed green while measuring no narrow hero at all. Mutation G1
    demonstrated that, which is the only reason it is not still written that way.
-   Two pages, two themes, four narrow widths and two wide ones. */
-const SITE_FLOOR = 24;
+   Five pages, two themes, four narrow widths and two wide ones. */
+const SITE_FLOOR = 60;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -438,8 +433,9 @@ test('the sweep declares the widths its contracts are about', () => {
   /* Both subjects by name. A PAGES list that lost the pane would leave every
      loop below sweeping the shell twice and reporting the same total. */
   assert.deepEqual(PAGES.map((p) => p.url).sort(),
-    ['/ops/settings.html', '/ops/shell-v2.html'],
-    `the sweep must drive the shell and the one pane whose scoped copy is gone; it drives [${PAGES.map((p) => p.url).join(', ')}]`);
+    ['/ops/problems.html', '/ops/releases.html', '/ops/settings.html',
+      '/ops/shell-v2.html', '/ops/wearables.html'],
+    `the sweep must drive the shell and every pane that draws .hero-chips; it drives [${PAGES.map((p) => p.url).join(', ')}]`);
   /* The tolerance is a rounding allowance, not a budget. Mutation G4 inflated it
      to 1000 and the narrow numeric contract swallowed the real 27.66px defect;
      only the wide co-location check, which uses EPS as a strict margin, caught
@@ -565,6 +561,9 @@ test('the sweep measured every hero it declared', async () => {
       for (const width of [...NARROW, ...WIDE]) {
         const m = await measure(page, theme, width);
         assert.ok(m.tracks.length >= 2, `${m.where}: hero had ${m.tracks.length} track(s)`);
+        /* One line per reading, so two runs can be compared line for line. */
+        console.log(`  reading ${m.where}: tracks ${m.tracksRaw}; chips ${px(m.chips.left)}-` +
+          `${px(m.chips.right)} top ${px(m.chips.top)}; title column ${px(m.titleCol.width)}`);
         seen.add(m.page);
         judged++;
       }

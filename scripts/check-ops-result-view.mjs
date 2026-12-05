@@ -217,7 +217,7 @@ import { fileURLToPath } from 'node:url';
 /* The wearable sync reading, which the pane's own suite and the shared stub
    already share: a literal buildWearableSyncPane result, shifted onto today's
    UTC dates so its thirty freshness columns land where the pane draws them. */
-import { WEARABLE_SYNC } from './ops-api-stub.mjs';
+import { WEARABLE_SYNC, SCHOOL_ROWS, SCHOOLS_LIST } from './ops-api-stub.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REGISTRY = 'ops/assets/pane-registry.js';
@@ -265,12 +265,61 @@ function readRegistry() {
 }
 
 const DECLARED = readRegistry();
+
+/* Today, Health and Money do not carry their registry question under the
+   title. They carry the date and when their figures were read, which are the
+   figures' own stamp: Today's summary read, Health's job-queue read
+   (generatedAt on each), Money's cost answer (asOf). The sub is still asserted
+   to the character, off that same fixture, so a pane whose sub stopped saying
+   when it was read would fail here exactly as a pane with the wrong question
+   does. */
+const datedSub = (iso) => {
+  const t = new Date(iso);
+  const two = (n) => String(n).padStart(2, '0');
+  const day = t.toLocaleDateString('en-US', {
+    weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'
+  });
+  return `${day}Updated ${two(t.getUTCHours())}:${two(t.getUTCMinutes())} UTC`;
+};
+/* Money's line comes off the cost answer's own `asOf`: the time the server
+   collected the bill, not the time the page was opened. Delivery carries the
+   same dated head as Today, off the same summary read. */
+const LIVE_SUB = {
+  overview: () => datedSub(SUMMARY.generatedAt),
+  alerts: () => datedSub(JOBS.generatedAt),
+  delivery: () => datedSub(SUMMARY.generatedAt),
+  spend: () => datedSub(COSTS.asOf),
+  /* Growth carries the date and which seven days it is about, off the seven
+     day answer's own window. */
+  analytics: () => {
+    const t = new Date(SUMMARY.generatedAt);
+    const day = t.toLocaleDateString('en-US', {
+      weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'
+    });
+    const month = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    const first = new Date(USAGE_WEEK.window.start);
+    const last = new Date(Date.parse(USAGE_WEEK.window.endExclusive) - DAY);
+    const span = first.getUTCMonth() === last.getUTCMonth()
+      ? `${month(first)}\u2013${last.getUTCDate()}`
+      : `${month(first)}\u2013${month(last)}`;
+    return `${day}${span} \u00b7 UTC`;
+  },
+  /* Look up a user carries the UTC date of the day and nothing else: there is
+     no figure on it that has a read time. The date is the page's own clock, so
+     it is computed here the same way, on the same clock. */
+  users: () => new Date().toLocaleDateString('en-US', {
+    weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'
+  })
+};
 const PAGES = Object.keys(DECLARED).map((key) => ({
   key,
   file: DECLARED[key].file,
   url: '/ops/' + DECLARED[key].file,
-  label: DECLARED[key].label,
-  question: DECLARED[key].question
+  /* The title the top bar draws: the registry's heading where a pane has one. */
+  label: DECLARED[key].heading || DECLARED[key].label,
+  /* A pane with `plainHead` draws no line under its title, so the line it is
+     held to is no line at all, not its registry question. */
+  question: DECLARED[key].plainHead ? '' : DECLARED[key].question
 }));
 
 if (PAGES.length === 0) {
@@ -578,16 +627,45 @@ const USAGE = {
   ]
 };
 
+/* Growth asks for the same route twice, over the last seven whole days and over
+   thirty, and draws the lines, the app rows and feature use from the first and
+   the signup weeks from the second. The default 30 day answer above is the one
+   Usage detail reads; this is the seven day one, so the top bar's range, the
+   daily lines and the feature rows are drawn from a window that has seven days
+   in it. */
+const USAGE_WEEK = {
+  ...USAGE,
+  window: {
+    ...USAGE.window,
+    range: '7d',
+    start: utcDay(7 * DAY) + 'T00:00:00.000Z',
+    days: 7,
+    daysCovered: 7,
+    reportingStart: utcDay(7 * DAY)
+  },
+  apps: USAGE.apps.map((a) => ({
+    ...a, trend: { ...a.trend, values: a.trend.values.slice(-7) }
+  })),
+  features: {
+    hint: 'People who opened each feature.',
+    note: 'People who opened each feature in the window.',
+    rows: [
+      { label: 'Training plan', app: 'Mobile', color: 's1', users: 410, denominator: 1061 },
+      { label: 'Program builder', app: 'Coaches Web', color: 's2', users: 140, denominator: 308 }
+    ]
+  }
+};
+
 /* Cloud costs, billed and published. The rows add up to the total exactly, so
    the pane draws the reconciled sentence rather than the gap one.
 
    `views` keyed by category / resourceGroup / service, each `{ label, hint,
    rows }`, is the shape the route sends. `category` and `resourceGroup` have
    to be here, and the note on `resourceGroup` below says why. `service` is
-   here because the route sends it, and the pane draws it as the per-service
-   table that judgement 1 reads. No assertion needs it: deleting it leaves
-   this check green, with `spend: 1` still. The markers this check pins for
-   the pane are row labels, which the pane prints verbatim. */
+   here because the route sends it, and the pane offers it as the third cut
+   under its switch. No assertion needs it: deleting it leaves this check
+   green, with `spend: 1` still. The markers this check pins for the pane are
+   row labels, which the pane prints verbatim. */
 const COST_ROWS = [
   { key: 'openai', label: 'Azure OpenAI', micros: 240_000_000, color: 's1' },
   { key: 'postgres', label: 'Postgres', micros: 92_000_000, color: 's2' },
@@ -605,7 +683,7 @@ const COSTS = {
   views: {
     category: { label: 'Category', hint: '3 categories', rows: COST_ROWS },
     /* `resourceGroup` rather than `service` alone, because the pane on the
-       page reads `['category', 'resourceGroup']` (ops/assets/pane-spend.js:532)
+       page reads `VIEW_ORDER` (ops/assets/pane-spend.js, `views()`)
        and draws its Group-the-bill-by switch only when two of the views it
        reads have rows. A fixture sending `service` gave the v2 pane ONE view,
        no switch, and therefore none of the `aria-pressed` pair EXPECTED_PAIRS
@@ -736,7 +814,39 @@ const RUNS = {
   truncated: false
 };
 
-function stub(pathname, body) {
+/* The same two runs as the last 24 hours, for Delivery, which asks the route
+   for that window and draws its chart and table only from a complete list. */
+const RUNS_DAY = {
+  ...RUNS,
+  window: { range: '24h', startAt: ago(DAY), endExclusiveAt: ago(0) },
+  summary: {
+    runs: 2, completed: 1, failed: 1, canceled: 0, failureReasons: 1, unfinished: 0,
+    duration: { p50Ms: 8400, measured: 2, total: 2 },
+    queued: { p50Ms: 900, measured: 2, total: 2 }
+  }
+};
+
+const REVIEW_ITEM = {
+  reviewItemId: 'review-item.browser-training',
+  outcomeDigest: 'a'.repeat(64),
+  criterionDigest: 'b'.repeat(64),
+  resultDigest: 'c'.repeat(64),
+  status: 'open',
+  rubric: {
+    statement: 'Judge the rubric only.',
+    grading: { method: 'qualified_human' },
+    authority: { domain: 'training' }
+  },
+  evidence: {
+    outcomePreview: 'sha256:' + 'a'.repeat(64),
+    evidenceRefs: ['synthetic.browser.review'],
+    comments: ['Synthetic browser review fixture.']
+  },
+  redactions: ['candidateIdentity', 'baselineIdentity', 'modelFamily', 'modelConfig'],
+  labelCounts: { submitted: 0, disputes: 0, adjudications: 0 }
+};
+
+function stub(pathname, body, query) {
   if (pathname.startsWith('/api/ops/auth/refresh') || pathname.startsWith('/api/ops/auth/login')) {
     return { data: {
       accessToken: 'stub-access', expiresIn: 900, refreshToken: 'stub-refresh-2',
@@ -764,14 +874,37 @@ function stub(pathname, body) {
       ]
     } };
   }
+  if (pathname === '/api/ops/moderation/reports') {
+    // Readable and empty: Health's safety row stays out of the way, and no report card is drawn, because the queue's own `ugc-delivery` class has no rule on main either (Stadiora/Aria#10456) and is not this pane's to fix.
+    return { data: { items: [], nextCursor: null } };
+  }
   if (pathname.startsWith('/api/ops/alerts/problems')) return { data: { problems: PROBLEMS } };
   if (pathname.startsWith('/api/ops/jobs')) return { data: JOBS };
   if (pathname === '/api/ops/wearable-sync') return { data: WEARABLE_SYNC };
-  if (pathname === '/api/ops/runs') return { data: RUNS };
+  if (pathname === '/api/ops/runs') {
+    return { data: query && query.get('range') === '24h' ? RUNS_DAY : RUNS };
+  }
   if (pathname.startsWith('/api/ops/costs')) return { data: COSTS };
   if (pathname.startsWith('/api/ops/summary')) return { data: SUMMARY };
-  if (pathname.startsWith('/api/ops/usage')) return { data: USAGE };
+  if (pathname.startsWith('/api/ops/usage')) {
+    return { data: query && query.get('range') === '7d' ? USAGE_WEEK : USAGE };
+  }
   if (pathname.startsWith('/api/ops/releases')) return { data: RELEASES };
+  /* The schools router answers the bare payload, with no { data } wrapper. */
+  if (pathname === '/api/ops/schools') return SCHOOLS_LIST;
+  if (pathname.startsWith('/api/ops/seval/admin/reviews/items/')) {
+    return { data: {
+      ...REVIEW_ITEM,
+      reviewerState: { submittedOwnLabel: false, otherLabelsVisible: false },
+      correction: { activeReviewId: null },
+      adjudication: { visible: false, eligible: false, reason: 'not_disputed' },
+      labels: [],
+      adjudications: []
+    } };
+  }
+  if (pathname.startsWith('/api/ops/seval/admin/reviews/queue')) {
+    return { data: { items: [REVIEW_ITEM], partial: false, omissions: [] } };
+  }
   if (pathname.startsWith('/api/ops/admins')) return { data: ADMINS };
   if (pathname.startsWith('/api/ops/sessions')) return { data: SESSIONS };
   if (pathname.startsWith('/api/ops/audit')) return { data: AUDIT };
@@ -785,16 +918,16 @@ function stub(pathname, body) {
      refuses a response whose requestId or operationId is not the one it
      asked about, which is the check that stops a stale answer painting over
      a newer question. */
-  if (pathname.startsWith('/api/ops/ciel/operations')) {
+  if (pathname.startsWith('/api/ops/seval/operations')) {
     const req = body || {};
     return {
-      schemaVersion: 'ciel.operation.response.v1',
+      schemaVersion: 'seval.operation.response.v1',
       requestId: req.requestId,
       operationId: req.operationId,
       status: 'success',
       exitCode: 0,
       resource: {
-        type: 'ciel.dataset-validation',
+        type: 'seval.dataset-validation',
         id: req.requestId,
         revision: 1,
         value: {
@@ -859,7 +992,7 @@ const DRIVE = {
     const input = document.getElementById('dataset-input');
     if (!input) return 'no dataset form on the page';
     input.value = JSON.stringify({
-      schemaVersion: 'ciel.dataset.v1',
+      schemaVersion: 'seval.dataset.v1',
       datasets: [{ datasetId: 'dataset.example', revision: 1, cases: [] }],
       fixtureDigests: []
     });
@@ -867,6 +1000,17 @@ const DRIVE = {
     input.closest('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     await new Promise((r) => setTimeout(r, ${STEP_MS}));
     return 'validated a dataset declaration';
+  })()`,
+  review: `(async () => {
+    const deadline = Date.now() + ${STEP_MS} * 8;
+    while (!Array.from(document.querySelectorAll('button')).some((button) => /^Review$/.test(button.textContent || '')) && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    const button = Array.from(document.querySelectorAll('button')).find((candidate) => /^Review$/.test(candidate.textContent || ''));
+    if (!button) return 'the review queue drew no review button';
+    button.click();
+    await new Promise((r) => setTimeout(r, ${STEP_MS}));
+    return 'opened a review item';
   })()`
 };
 
@@ -889,7 +1033,12 @@ const DRIVE = {
    pages passes, and a guard that counts a landing state as a result view is
    the same failure wearing a better number. */
 const RESULT_PROOF = {
-  overview: ['1,102', SUMMARY.release.platforms[0].versionName, PROBLEMS[0].reference],
+  /* Today draws the people count, the AI run count and the title of the worst
+     open problem. None is on its landing state, its empty state or its failure
+     card. The reference (AO-118) and the release version are no longer drawn
+     here: an identifier is not primary text on Today, and the release moved to
+     its own pane. */
+  overview: ['1,102', '4,820', PROBLEMS[0].title],
   /* Happening now moved off the alerting record onto GET /api/ops/jobs
      (Stadiora/Aria#5562), so its markers come off that reading: the id of the
      first job in the working set, which only the job table prints, and the
@@ -899,22 +1048,34 @@ const RESULT_PROOF = {
   /* RUNS.failures[0].failureCode and the model its first run used. Neither
      is on this pane's landing state, either empty state, or failure card. */
   history: [RUNS.failures[0].failureCode, RUNS.runs[0].modelUsed],
-  alerts: [PROBLEMS[0].reference, PROBLEMS[1].reference, PROBLEMS[0].workPaneLabel],
+  /* The worst problem's title and the count of checks reporting. Health draws
+     both only once the problems and the rules have been read, and neither is on
+     its loading state or a failure line. */
+  alerts: [PROBLEMS[0].title, 'checks reporting'],
+  problems: [PROBLEMS[0].reference, PROBLEMS[1].reference, PROBLEMS[0].workPaneLabel],
+  analytics: ['1,061', '8,430', USAGE.apps[1].label],
+  usage: ['1,061', '8,430', USAGE.apps[1].label],
+  spend: [COST_ROWS[0].label, COST_ROWS[2].label],
+  /* Only the answered validation draws these: the digest the stub sent back
+     and the sentence the pane writes for a valid declaration. */
+  evals: ['Declarations valid', 'b'.repeat(64)],
+  /* The day's runs, which only the by-job table prints, and the title of the
+     review item the queue holds, which only the review list prints. */
+  delivery: [RUNS.runs[1].type.label, REVIEW_ITEM.rubric.statement],
+  review: [REVIEW_ITEM.evidence.evidenceRefs[0], REVIEW_ITEM.evidence.outcomePreview],
+  releases: [RELEASES.sources[0].label, RELEASES.adoption.buckets[0].label],
+  /* Nothing here is on the page until a lookup has answered AND a match has
+     been picked: the masked address comes off the account record the pick
+     requested, and "Access history" is the card the account column ends with. */
+  /* The pane has no result view of its own: the list is what it draws. Its
+     count line and first school's name are absent from every other state. */
   /* The first failed run's key, which only the failed-runs table prints, and
      the verdict the fixture's Polar rate-limiting draws. The pane has no form,
      so its loaded state is its result; neither string is on an empty state or
      the failure card. */
   wearables: [WEARABLE_SYNC.failedRuns[0].runKey, 'Polar is rate-limited.'],
-  analytics: ['1,061', '8,430', USAGE.apps[1].label],
-  spend: [COST_ROWS[0].label, COST_ROWS[2].label],
-  /* Only the answered validation draws these: the digest the stub sent back
-     and the sentence the pane writes for a valid declaration. */
-  evals: ['Declarations valid', 'b'.repeat(64)],
-  releases: [RELEASES.sources[0].label, RELEASES.adoption.buckets[0].label],
-  /* Nothing here is on the page until a lookup has answered AND a match has
-     been picked: the masked address comes off the account record the pick
-     requested, and "Access record" is the band the account column ends with. */
-  users: ['Access record', 'Selected', DETAIL.summary.fields[1].maskedValue],
+  schools: [`Showing ${SCHOOL_ROWS.length} schools`, SCHOOL_ROWS[0].school.name],
+  users: ['Access history', 'Selected', DETAIL.summary.fields[1].maskedValue],
   settings: [ADMINS[0].email, AUDIT[0].reason, INTEGRATIONS.integrations[0].label]
 };
 
@@ -942,9 +1103,9 @@ for (const page of PAGES) {
    check with a message telling you to delete the line. An exception nobody
    can produce is an exception nobody is reading.
 
-   `why` is the fact, not an excuse. The entries left, all on Look up a user,
-   are query hooks — assets/pane-users.js queries them by class and says so in
-   its own comment — so none is a defect.
+   `why` is the fact, not an excuse. The list is empty: the two query hooks it
+   last held, `match-row` and `sel-mark` on Look up a user, are painted by the
+   rebuilt pane-users-v2.css, so neither reproduces as unpainted any more.
 
    Stadiora/Aria#10644 left this list when Rules and notifications stopped
    writing `rule-row`: the class was styled only in the deleted v1 sheet, and
@@ -958,12 +1119,7 @@ for (const page of PAGES) {
    `.match-row-btn[aria-pressed="true"]` in assets/pane-users-v2.css, so it no
    longer reproduces as unpainted and carrying it would be carrying an
    exception nobody can produce. */
-const KNOWN_UNPAINTED = [
-  { pane: 'users', cls: 'match-row', issue: null,
-    why: 'a query hook: assets/pane-users.js:1647 finds the rows by it' },
-  { pane: 'users', cls: 'sel-mark', issue: null,
-    why: 'a query hook: assets/pane-users.js:553 finds the selected mark by it' }
-];
+const KNOWN_UNPAINTED = [];
 
 /* The same enumeration for judgement 2: a state a pane declares to assistive
    technology whose control is painted exactly like its unmarked peer today.
@@ -986,21 +1142,20 @@ const KNOWN_UNPAINTED_STATE = [];
    anybody editing this table, and a pane that stops drawing the pairs it has
    today fails rather than passing on zero comparisons.
 
-   Eight panes are zero because their result views declare no ARIA state at
+   Twelve panes are zero because their result views declare no ARIA state at
    all. That is stated here rather than left to be inferred from a sweep that
-   silently compared nothing. Releases is not among them: it draws state too,
-   and this table said 0 for it until round 15 read the number the sweep prints
+   silently compared nothing. Twelve, not thirteen: releases draws state too, and
+   this table said 0 for it until round 15 read the number the sweep prints
    against the number this table demands. Wearable sync's App and Window
    switches carry aria-pressed, but they sit in the filter bar, outside
    #content, which is all the census reads. */
 const EXPECTED_PAIRS = {
-  overview: 0, jobs: 0, history: 0, alerts: 0, wearables: 0, analytics: 0,
-  /* One pair: the Group-the-bill-by switch's two buttons, `category` against
-     `resourceGroup`. Not `service` — the pane drops that key from its switch
-     on purpose (ops/assets/pane-spend.js:524-532) and draws the per-service
-     figures as a table instead, so `service` feeds a table and no ARIA state.
-     Deleting `resourceGroup` from the fixture takes this to 0 and fails the
-     run; deleting `service` leaves it at 1. */
+  overview: 0, jobs: 0, history: 0, alerts: 0, problems: 0, wearables: 0, analytics: 0, usage: 0, delivery: 0,
+  /* One pair: the Group-the-bill-by switch's buttons, one `aria-pressed`
+     group over the cuts the answer carries (ops/assets/pane-spend.js,
+     `viewSwitch()`). The switch is drawn only when two or more cuts have rows,
+     so deleting `resourceGroup` and `service` from the fixture takes this to
+     0 and fails the run; deleting `service` alone leaves it at 1. */
   spend: 1,
   evals: 0,
   /* Two pairs, one per platform the fixture sends: the rollout rail's current
@@ -1011,6 +1166,10 @@ const EXPECTED_PAIRS = {
   /* The picked row's aria-current against the unpicked row, and the pick
      control's aria-pressed against the other row's control. */
   users: 2,
+  review: 0,
+  /* The list draws no pair of states that differ in one attribute: a row is a
+     link, and the page has no selected row or toggle. */
+  schools: 0,
   settings: 0
 };
 
@@ -1050,7 +1209,7 @@ for (const page of PAGES) {
    has been wrong at it three times. Enumerated rather than generated: a hint
    that guesses is worse than none. */
 const FLOOR_HINTS = {
-  spend: 'The pair comes from the Group-the-bill-by switch, which viewCard draws only ' +
+  spend: 'The pair comes from the Group-the-bill-by switch, which whereCard draws only ' +
     'when two or more of the groupings in VIEW_ORDER (declared in ops/assets/pane-spend.js) ' +
     'arrive with rows. PREFLIGHT in this file tested the COSTS fixture against VIEW_ORDER ' +
     'AS DECLARED before Chrome started and it passed, since a failure there exits before ' +
@@ -1060,12 +1219,10 @@ const FLOOR_HINTS = {
     'A mutation route outside that list would have been read past, so treat the rule as ' +
     'checked against the declaration, not against the array the pane ran with.',
   users: 'The pairs come from picking a row in Look up a user: aria-current on the row ' +
-    'and aria-pressed on its control. Measured at this head, a one-row result view judges ' +
-    'aria-current and not aria-pressed — the marked <tr> finds an unmarked peer among the ' +
-    'detail card\'s rows (ops/assets/pane-users.js:1095, :1156, :1239) while the marked ' +
-    'control finds none outside the match table. The census above counts every ' +
-    'aria-pressed attribute under #content, whatever wrote it, and applySelection writes ' +
-    'one on the pick control of every rendered match row that has one (:551, from :652). ' +
+    'and aria-pressed on its control. A one-match result view draws no picker, so none of ' +
+    'them exist there; the picker draws only for several matches. The census above counts ' +
+    'every aria-pressed attribute under #content, whatever wrote it, and applySelection in ' +
+    'ops/assets/pane-users.js writes one on the pick control of every rendered match row. ' +
     `The LOOKUP fixture in this file sent ${LOOKUP.matches.length} ` +
     `${LOOKUP.matches.length === 1 ? 'row' : 'rows'}. Those are the two ` +
     'numbers to hold against each other; what else on the page may carry the attribute is ' +
@@ -1328,7 +1485,7 @@ const server = http.createServer((req, res) => {
       let body = null;
       try { body = raw ? JSON.parse(raw) : null; } catch { /* not a JSON body */ }
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify(stub(url.pathname, body)));
+      res.end(JSON.stringify(stub(url.pathname, body, url.searchParams)));
     });
     return;
   }
@@ -2233,10 +2390,11 @@ try {
           `"${seen.gate}". Nothing was drawn to judge.`);
         continue;
       }
-      if (seen.title !== page.label || seen.sub !== page.question) {
+      const expectedSub = LIVE_SUB[page.key] ? LIVE_SUB[page.key]() : page.question;
+      if (seen.title !== page.label || seen.sub !== expectedSub) {
         failures.push(`${where}: the top bar reads ${JSON.stringify(seen.title)} / ` +
           `${JSON.stringify(seen.sub)}, and ${REGISTRY} declares ` +
-          `${JSON.stringify(page.label)} / ${JSON.stringify(page.question)}.`);
+          `${JSON.stringify(page.label)} / ${JSON.stringify(expectedSub)}.`);
         continue;
       }
       const refused = REFUSALS.find((r) => seen.contentText.includes(r));
@@ -2326,7 +2484,7 @@ try {
          silent theme and a census full of positive states from the loud one,
          and joining the two says the states were drawn and unjudgeable when
          they were judged, in the other theme. Reproduced at
-         ops/assets/pane-users.js:547,551 by keying the written value on
+         ops/assets/pane-users.js by keying the written value on
          data-theme. The theme is carried too, so the message can say which
          pass it is describing. */
       if (pairCount < (pairsByPane[page.key] ?? Infinity)) {
@@ -2390,7 +2548,7 @@ for (const page of PAGES) {
        Every sentence below is about ATTRIBUTES, because attributes are what
        was counted. An absent aria-pressed does not establish an absent
        control: removing both ARIA writes from applySelection
-       (ops/assets/pane-users.js:547,551) leaves two match rows and two pick
+       (applySelection in ops/assets/pane-users.js) leaves two match rows and two pick
        controls on the page, measured at 81.4 x 28.25 px, and an empty census.
        None of the three cases is attributed to a cause either — the third
        arrives from a narrowed fixture and from a pane regression alike — so
@@ -2434,7 +2592,7 @@ for (const page of PAGES) {
          controls drawn and clickable. Its replacement, "that is the attribute
          missing, not the control", is the same error with the sign flipped,
          and is false when the control genuinely goes: returning null from
-         viewSwitch (ops/assets/pane-spend.js:566) takes the Group-the-bill-by
+         viewSwitch (ops/assets/pane-spend.js) takes the Group-the-bill-by
          switch off the page and empties the census the same way. An empty
          census distinguishes neither, so this sentence names both. */
       saw = `Its result view declared no state attribute of any kind${inTheme}. What this ` +

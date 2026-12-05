@@ -642,7 +642,7 @@ test('the share sentence does not claim no store is capping while one is', async
   const unread = await readPage();
   assert.ok(!/no store is capping/.test(unread.shareLine),
     `the share sentence says "${unread.shareLine}"`);
-  assert.match(unread.shareLine, /cannot be read/,
+  assert.match(unread.shareLine, /iOS rollout share: not reported by the App Store\./,
     'the share sentence does not say the ceiling is unreadable either, so the ' +
     'assertion above would pass on a pane that says nothing at all');
 

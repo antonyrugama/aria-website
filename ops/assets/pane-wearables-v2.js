@@ -89,6 +89,14 @@
   function list(value) { return Array.isArray(value) ? value : []; }
   function num(value) { return fmt.isNum(value) ? value : 0; }
 
+  /* A chip reads as a phrase after its provider's name, so the status word
+     starts lower-case. Only its first letter does: the rest of the word can
+     be a Brand's name, and FitMG is not fitmg. */
+  function lowerFirst(text) {
+    var s = String(text);
+    return s.charAt(0).toLowerCase() + s.slice(1);
+  }
+
   function share(part, whole) {
     if (!fmt.isNum(part) || !fmt.isNum(whole) || whole <= 0) return null;
     return part / whole;
@@ -127,6 +135,33 @@
   function utcDate(date) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date))) return String(date);
     return fmt.utcDay(date + 'T00:00:00.000Z');
+  }
+
+  /* Every freshness column is one of four kinds, decided once here and read by
+     the chart, the legend and the chart's accessible name. A day with a
+     snapshot is data, or zero when that snapshot says nobody had an active
+     connection: a real reading of nothing, which is not the same as having no
+     reading. A day with no snapshot is pending when the route says the job has
+     not run yet, and missing otherwise. */
+  var GAP_KINDS = ['missing', 'zero', 'pending'];
+  var GAP_MARK = { missing: '\u00d7', zero: '0', pending: '\u2026' };
+  var GAP_WORDS = {
+    missing: 'No snapshot',
+    zero: 'No active connections',
+    pending: 'Pending until 04:40 UTC'
+  };
+
+  function classifyDays(dates, byDate, pendingDates) {
+    return dates.map(function (date) {
+      var row = byDate[date];
+      if (row && fmt.isNum(row.activeDevices)) {
+        if (row.activeDevices > 0) {
+          return { date: date, kind: 'data', ratio: num(row.syncedWithin2d) / row.activeDevices };
+        }
+        return { date: date, kind: 'zero' };
+      }
+      return { date: date, kind: pendingDates.indexOf(date) !== -1 ? 'pending' : 'missing' };
+    });
   }
 
   /* ------------------------------------------------------ the arithmetic */
@@ -396,7 +431,7 @@
       ]));
       var chips = h('div', { className: 'hero-chips' });
       v.providers.forEach(function (p) {
-        chips.appendChild(pill(p.status.tone, providerLabel(p.id) + ': ' + p.status.word.toLowerCase()));
+        chips.appendChild(pill(p.status.tone, providerLabel(p.id) + ': ' + lowerFirst(p.status.word)));
       });
       box.appendChild(chips);
       return box;
@@ -465,7 +500,7 @@
             ' \u00b7 lag p95 ' + lag(conn.lagP95Seconds)
           : 'No active connections';
         tbody.appendChild(h('tr', { className: 'ws-provider' }, [
-          h('th', { scope: 'colgroup', colspan: '8' }, [
+          h('th', { scope: 'rowgroup', colspan: '8' }, [
             h('span', { className: 't-main', text: providerLabel(p.id) }),
             h('span', { className: 't-sub ws-facts', text: facts })
           ])
@@ -480,7 +515,7 @@
           var failed = failedOf(g);
           var groupStatus = providerStatus({ totals: groupTotals(g), connection: conn, serverOnly: false }, 'all');
           tbody.appendChild(h('tr', {}, [
-            h('td', { text: appLabel(g.appVariant) }),
+            h('th', { scope: 'row', text: appLabel(g.appVariant) }),
             td(fmt.int(g.runs), true),
             td(fmt.int(num(g.byStatus && g.byStatus.success)), true),
             td(fmt.int(num(g.byStatus && g.byStatus.partial)), true),
@@ -547,30 +582,25 @@
       list(fresh.snapshots).forEach(function (row) {
         if (row.provider === ALL_PROVIDERS) byDate[row.snapshotDate] = row;
       });
-      var missing = list(fresh.missingDates);
-      var pending = list(fresh.pendingDates);
-      var dates = windowDates(body.generatedAt, num(body.days) || DAYS);
-
-      var points = [];
+      var days = classifyDays(windowDates(body.generatedAt, num(body.days) || DAYS), byDate,
+        list(fresh.pendingDates));
+      var dates = days.map(function (day) { return day.date; });
+      var points = days.filter(function (day) { return day.kind === 'data'; });
       var chart = h('div', { className: 'ws-days' });
-      dates.forEach(function (date) {
-        var row = byDate[date];
+      days.forEach(function (day) {
         var col = h('div', { className: 'ws-day' });
-        if (row && num(row.activeDevices) > 0) {
-          var ratio = num(row.syncedWithin2d) / row.activeDevices;
-          points.push({ date: date, ratio: ratio });
+        if (day.kind === 'data') {
           var bar = h('i', { className: 'ws-bar' });
-          bar.style.setProperty('--ws-h', Math.max(2, Math.round(ratio * 100)) + '%');
+          bar.style.setProperty('--ws-h', Math.max(2, Math.round(day.ratio * 100)) + '%');
           col.appendChild(bar);
         } else {
-          var kind = pending.indexOf(date) !== -1 ? 'pending' : 'missing';
-          col.className = 'ws-day ws-gap' + (kind === 'pending' ? ' ws-pending' : '');
-          col.appendChild(h('span', { className: 'ws-gap-mark', text: kind === 'pending' ? '\u2026' : '\u00d7' }));
+          col.className = 'ws-day ws-gap ws-' + day.kind;
+          col.appendChild(h('span', { className: 'ws-gap-mark', text: GAP_MARK[day.kind] }));
         }
         chart.appendChild(col);
       });
 
-      var label = freshnessSummary(points, missing, pending);
+      var label = freshnessSummary(days);
       var figure = h('div', { className: 'ws-chart', role: 'img', 'aria-label': label }, [chart]);
       var axis = h('div', { className: 'ws-axis', 'aria-hidden': 'true' }, [
         h('span', { text: dates.length ? utcDate(dates[0]) : '' }),
@@ -580,18 +610,14 @@
       cardBody.appendChild(axis);
 
       var legend = h('div', { className: 'ws-legend' });
-      if (missing.length) {
+      GAP_KINDS.forEach(function (kind) {
+        var of = days.filter(function (day) { return day.kind === kind; });
+        if (!of.length) return;
         legend.appendChild(h('span', { className: 'ws-legend-item' }, [
-          h('span', { className: 'ws-key', 'aria-hidden': 'true', text: '\u00d7' }),
-          h('span', { text: 'No snapshot: ' + missing.map(utcDate).join(', ') })
+          h('span', { className: 'ws-key ws-' + kind, 'aria-hidden': 'true', text: GAP_MARK[kind] }),
+          h('span', { text: GAP_WORDS[kind] + ': ' + of.map(function (day) { return utcDate(day.date); }).join(', ') })
         ]));
-      }
-      if (pending.length) {
-        legend.appendChild(h('span', { className: 'ws-legend-item' }, [
-          h('span', { className: 'ws-key ws-pending', 'aria-hidden': 'true', text: '\u2026' }),
-          h('span', { text: 'Pending until 04:40 UTC: ' + pending.map(utcDate).join(', ') })
-        ]));
-      }
+      });
       if (legend.childNodes.length) cardBody.appendChild(legend);
 
       card.appendChild(cardBody);
@@ -609,15 +635,26 @@
       return out;
     }
 
-    function freshnessSummary(points, missing, pending) {
-      if (!points.length) return 'No freshness snapshot in this window.';
-      var ratios = points.map(function (p) { return p.ratio; });
-      var last = points[points.length - 1];
-      var words = 'Share of active connections synced within 2 days: low ' +
-        pct(Math.min.apply(null, ratios)) + ', high ' + pct(Math.max.apply(null, ratios)) +
-        ', latest ' + pct(last.ratio) + ' on ' + utcDate(last.date) + '.';
-      if (missing.length) words += ' ' + fmt.plural(missing.length, 'day') + ' with no snapshot.';
-      if (pending.length) words += ' Today is pending until 04:40 UTC.';
+    /* The chart's accessible name reads the same classification the columns
+       and the legend were drawn from, so the three cannot disagree. */
+    function freshnessSummary(days) {
+      var points = days.filter(function (day) { return day.kind === 'data'; });
+      var count = function (kind) {
+        return days.filter(function (day) { return day.kind === kind; }).length;
+      };
+      var words;
+      if (!points.length) {
+        words = 'No day in this window has a freshness reading.';
+      } else {
+        var ratios = points.map(function (p) { return p.ratio; });
+        var last = points[points.length - 1];
+        words = 'Share of active connections synced within 2 days: low ' +
+          pct(Math.min.apply(null, ratios)) + ', high ' + pct(Math.max.apply(null, ratios)) +
+          ', latest ' + pct(last.ratio) + ' on ' + utcDate(last.date) + '.';
+      }
+      if (count('missing')) words += ' ' + fmt.plural(count('missing'), 'day') + ' with no snapshot.';
+      if (count('zero')) words += ' ' + fmt.plural(count('zero'), 'day') + ' with no active connections.';
+      if (count('pending')) words += ' ' + fmt.plural(count('pending'), 'day') + ' pending until 04:40 UTC.';
       return words;
     }
 

@@ -29,7 +29,49 @@ Every byte in this directory is world readable, by design rather than by oversig
 Administrator accounts are separate principals from athlete and coach accounts, with no join
 between them, so signing in to the mobile app grants exactly zero dashboard access.
 
-## Sessions
+## Community safety queue
+
+Owners and operators see the private moderation queue at the top of **Problems**
+(`problems.html`, the pane id `problems`). It is independent of the Problems filters and lists pending reports oldest first,
+with a 24-hour action deadline and separate Teams/email delivery states. Missing,
+failed or unconfigured delivery is visible, not treated as success. Queue labels
+can be switched between Spanish, English and Portuguese.
+
+**Health** (`alerts.html`) carries one compact row about this queue, for owners and
+operators only: "3 safety reports to review", with the time the oldest is due and a
+**Review** link to the queue on Problems. It is amber while every deadline is ahead and
+red once one has passed or a report has no deadline. It appears only while a report is
+pending, and a role that cannot see the queue is never sent the read. When the queue
+cannot be read the row says "Couldn't load safety reports" and offers Try again. The
+full queue, with its language switch, is on Problems only.
+
+Remove content, remove access and dismiss each require an explicit confirmation
+and a reason of 3 to 500 characters. Profiles offer remove access or dismiss,
+never content removal. A row leaves the queue only after the API confirms the
+audited disposition. The existing session layer performs fresh-auth recovery;
+failed actions remain retryable without claiming success. Successful decisions
+return keyboard focus to the re-enabled Refresh button unless the operator has
+already moved focus elsewhere.
+
+Report notes, content previews and evidence snapshots are rendered as literal
+text, never HTML. The Chromium regression (`scripts/ops-ugc-browser.test.mjs`)
+uses the shared keyboard audit's populated queue to check hostile text, all three
+`chat_message` translations, the backend's preserved `contextSnapshot.messages`
+(without a direct chat body preview), and keyboard confirmation through an audited result.
+Preserved evidence is a named, keyboard-focusable scroll region so long conversation
+snapshots remain readable without a mouse.
+The post-decision walk must reach every remaining control through the final one.
+Its metric counts those real controls, not Chrome's timing-dependent document
+boundary or automatically focusable evidence scroll boxes whose overflow depends
+on the host's fallback font; the raw stops remain in `KBD_JSON` evidence.
+Regenerate that audit with `node scripts/ops-keyboard-walk.mjs`, as CI does.
+
+Private evidence downloads use `OpsSession.call(path, { responseType: 'blob' })`
+and a short-lived object URL. Successful binary responses bypass string masking;
+errors still follow the normal authentication and error path. Evidence is not
+embedded, stored locally, or linked publicly.
+
+## Session transport
 
 The session transport is a bearer token in the `Authorization` header, never a cookie, because
 this origin also serves the marketing site and a parent-domain cookie would be an ambient
@@ -155,7 +197,7 @@ font-src = 'self'
 connect-src = 'self' https://api.runwitharia.com
 base-uri = 'none'
 form-action = 'none'
-pages carrying this exact policy = 14
+pages carrying this exact policy = 19
 ```
 
 What follows from wanting it this strict:
@@ -167,9 +209,9 @@ What follows from wanting it this strict:
   from the markup, is counted rather than remembered:
 
   ```claims id=csp-pages
-  pages in ops/ = 14
-  pages declaring the policy in a <meta> = 14
-  pages loading assets/theme.js = 14
+  pages in ops/ = 19
+  pages declaring the policy in a <meta> = 19
+  pages loading assets/theme.js = 19
   pages with an inline <script> = 0
   pages with a style attribute in markup = 0
   ```
@@ -231,19 +273,25 @@ ever disagree with the first one.
 ops/
   login.html            sign in, the choose-your-own-password step, and the setup-link request
   setup.html            first-time setup: spend the emailed link, choose the first password
-  index.html            Overview
+  index.html            Today
   jobs-live.html        Happening now
   run-history.html      What happened
-  alerts.html           Problems
+  alerts.html           Health
+  problems.html         Problems
   wearables.html        Wearable sync
-  analytics.html        People and usage
-  spend.html            Cloud costs
-  evaluations.html      Aria quality: dataset declarations, quarantine, approval and admission
+  analytics.html        Growth
+  usage.html            Usage detail
+  spend.html            Money
+  evaluations.html      Aria AI, More: scenarios, dataset declarations, quarantine, approval and admission
+  review.html           Aria AI, Human review: rate an answer or settle a disagreement
+  delivery.html         Aria AI, Delivery: what the AI worked, and what is waiting for review
   releases.html         App releases
+  schools.html          Schools: list, one school, create a school
   users.html            Look up a user
   settings.html         Settings (owner only)
   assets/
     ops.css             design system, ported from the approved mocks
+    auth-fonts.css      Geist and Geist Mono for sign-in and setup, which load ops.css
     theme.js            pre-paint theme, loaded first on every page
     icons.js            inline SVG icon set
     api.js              transport: one request function, one error shape
@@ -258,41 +306,53 @@ ops/
                         page loads it; likewise
     alerts-model.js     the problems API in plain words; which pages load it is
                         assets-by-page, and no count is kept here
-    pane-overview.js    Overview
+    pane-overview.js    Today
+    pane-status.js      the status line, retry and problem rows Today and Health share
+    pane-health.js      Health
     pane-alerts.js      Problems
-    pane-data.js        v1 plumbing for the understand panes and for Overview's
-                        figures: source, formatting, states, charts — no page
-                        loads it; likewise
-    pane-analytics.js   People and usage
-    pane-spend.js       Cloud costs
-    pane-evaluations.js dataset validation, private quarantine import, approval handoffs and admission
+    pane-data.js        v1 plumbing for the understand panes: source, formatting,
+                        states, charts — no page loads it; likewise
+    pane-analytics.js   Growth
+    pane-usage.js       Usage detail
+    pane-spend.js       Money
+    pane-evaluations.js scenarios, dataset validation, private quarantine import, approval handoffs and admission
     pane-releases.js    App releases
+    pane-schools.js     Schools
     pane-users.js       Look up a user
     settings.js         Settings
   shell-v2.html         the v2 design system, rendered — reference page, not a pane
   assets/
-    aria.css            v2 design system: tokens, rail, top bar, components
-    aria.js             v2 runtime: rail, icons, charts, preview states
+    aria.css            v2 design system: tokens, rail, bottom bar, top bar, components
+    aria.js             v2 runtime: navigation, icons, charts, preview states
     shell-v2.js         the controller for shell-v2.html
-    shell-pane-v2.js    the v2 pane bootstrap: session gate, rail, top bar,
+    shell-pane-v2.js    the v2 pane bootstrap: session gate, navigation, top bar,
                         filter bar, roles, definePane, the four states
     shell-pane-v2.css   what a v2 pane page needs and aria.css does not carry:
-                        the three gates, the phone drawer, the toast
-    pane-overview-v2.css  Overview's own shapes
+                        the three gates, the sub-navigation, the toast
+    pane-status-v2.css    the shapes Today and Health share: status line, bare tile, problem rows
+    pane-overview-v2.css  Today's own shapes
+    pane-health-v2.css    Health's own shapes, and the safety-report row's
     pane-releases-v2.css  App releases' own shapes
-    pane-alerts-v2.css    Problems' own shapes
+    pane-alerts-v2.css    Problems' own shapes, and the Community safety queue's
     pane-settings-v2.css  Settings' own shapes
     pane-users-v2.css     Look up a user's own shapes
+    pane-schools-v2.css   Schools' own shapes
     pane-run-history-v2.js   What happened
     pane-run-history-v2.css  What happened's own shapes
     pane-jobs-live-v2.js     Happening now
     pane-jobs-live-v2.css    Happening now's own shapes
     job-actions-v2.js        Shared cancel and retry confirmations
-    pane-evaluations-v2.css  Aria quality's own shapes
-    pane-analytics-v2.css  People and usage's own shapes
-    pane-spend-v2.css     Cloud costs' own shapes
+    pane-evaluations-v2.css  Aria AI More's own shapes
+    pane-delivery.js         Aria AI Delivery
+    pane-delivery-v2.css     Aria AI Delivery's own shapes
+    pane-analytics-v2.css  Growth's own shapes
+    pane-usage-v2.css     Usage detail's own shapes
+    pane-spend-v2.css     Money's own shapes
     pane-wearables-v2.js     Wearable sync
     pane-wearables-v2.css    Wearable sync's own shapes
+    tour.js               the guided tour: "About this page" and "Take the
+                          tour", built from the registry and the page on screen
+    tour-v2.css           the tour's own shapes
 ```
 
 The tree above says what each file is **for**. What each file is **loaded by** is not written
@@ -303,46 +363,62 @@ code behaves. The block below is read out of the `<link>` and `<script>` tags in
 something, or a file that is deleted, is a red test rather than a stale sentence.
 
 ```claims id=assets-by-page
-alerts-model.js = alerts.html, index.html
-api.js = alerts.html, analytics.html, evaluations.html, index.html, jobs-live.html, login.html, releases.html, run-history.html, settings.html, setup.html, spend.html, users.html, wearables.html
-aria.css = alerts.html, analytics.html, evaluations.html, index.html, jobs-live.html, releases.html, run-history.html, settings.html, shell-v2.html, spend.html, users.html, wearables.html
-aria.js = alerts.html, analytics.html, evaluations.html, index.html, jobs-live.html, releases.html, run-history.html, settings.html, shell-v2.html, spend.html, users.html, wearables.html
+alerts-model.js = alerts.html, index.html, problems.html
+api.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, setup.html, spend.html, usage.html, users.html, wearables.html
+aria.css = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, shell-v2.html, spend.html, usage.html, users.html, wearables.html
+aria.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, shell-v2.html, spend.html, usage.html, users.html, wearables.html
+auth-fonts.css = login.html, setup.html
 icons.js = login.html, setup.html
-job-actions-v2.js = jobs-live.html, run-history.html
+job-actions-v2.js = jobs-live.html, run-history.html, schools.html
 login.js = login.html
 operate.js = (no page)
 ops.css = login.html, setup.html
-pane-alerts-v2.css = alerts.html
-pane-alerts.js = alerts.html
+pane-alerts-v2.css = problems.html
+pane-alerts.js = problems.html
 pane-analytics-v2.css = analytics.html
 pane-analytics.js = analytics.html
 pane-data.js = (no page)
+pane-delivery-v2.css = delivery.html
+pane-delivery.js = delivery.html
 pane-evaluations-v2.css = evaluations.html
 pane-evaluations.js = evaluations.html
+pane-health-v2.css = alerts.html
+pane-health.js = alerts.html
 pane-jobs-live-v2.css = jobs-live.html
 pane-jobs-live-v2.js = jobs-live.html
 pane-overview-v2.css = index.html
 pane-overview.js = index.html
-pane-registry.js = alerts.html, analytics.html, evaluations.html, index.html, jobs-live.html, login.html, releases.html, run-history.html, settings.html, setup.html, spend.html, users.html, wearables.html
+pane-registry.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, setup.html, spend.html, usage.html, users.html, wearables.html
 pane-releases-v2.css = releases.html
 pane-releases.js = releases.html
+pane-review-admin.css = review.html
+pane-review-admin.js = review.html
 pane-run-history-v2.css = run-history.html
 pane-run-history-v2.js = run-history.html
+pane-schools-v2.css = schools.html
+pane-schools.js = schools.html
 pane-settings-v2.css = settings.html
 pane-spend-v2.css = spend.html
 pane-spend.js = spend.html
+pane-status-v2.css = alerts.html, index.html
+pane-status.js = alerts.html, index.html
+pane-ugc.js = problems.html
+pane-usage-v2.css = usage.html
+pane-usage.js = usage.html
 pane-users-v2.css = users.html
 pane-users.js = users.html
 pane-wearables-v2.css = wearables.html
 pane-wearables-v2.js = wearables.html
-session.js = alerts.html, analytics.html, evaluations.html, index.html, jobs-live.html, login.html, releases.html, run-history.html, settings.html, spend.html, users.html, wearables.html
+session.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
 settings.js = settings.html
 setup.js = setup.html
-shell-pane-v2.css = alerts.html, analytics.html, evaluations.html, index.html, jobs-live.html, releases.html, run-history.html, settings.html, spend.html, users.html, wearables.html
-shell-pane-v2.js = alerts.html, analytics.html, evaluations.html, index.html, jobs-live.html, releases.html, run-history.html, settings.html, spend.html, users.html, wearables.html
+shell-pane-v2.css = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
+shell-pane-v2.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
 shell-v2.js = shell-v2.html
 shell.js = (no page)
-theme.js = alerts.html, analytics.html, evaluations.html, index.html, jobs-live.html, login.html, releases.html, run-history.html, settings.html, setup.html, shell-v2.html, spend.html, users.html, wearables.html
+theme.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, setup.html, shell-v2.html, spend.html, usage.html, users.html, wearables.html
+tour-v2.css = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
+tour.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
 ```
 
 A file no page loads is not automatically dead: some are kept alive by the tests, which load
@@ -351,7 +427,7 @@ each one, derived the same way.
 
 ```claims id=assets-only-in-tests
 operate.js = ops-alerts-v2.test.mjs, ops-shell-pane-v2.test.mjs
-pane-data.js = ops-overview-v2.test.mjs, ops-shell-pane-v2.test.mjs
+pane-data.js = ops-shell-pane-v2.test.mjs
 shell.js = ops-alerts-v2.test.mjs, ops-shell-pane-v2.test.mjs
 ```
 
@@ -371,7 +447,7 @@ closed `ops.css`; the scripts still naming it are asserting a v2 page does **not
 is a live assertion about a file that is gone and stays true because it is gone.
 
 ```claims id=deleted-assets
-ops/assets/operate.css = gone; loaded by no page; named in ops-alerts-v2.test.mjs, ops-analytics-v2.test.mjs, ops-dead-css.test.mjs, ops-jobs-live-v2.test.mjs, ops-shell-pane-v2.test.mjs, ops-spend-v2.test.mjs, ops-users-v2.test.mjs
+ops/assets/operate.css = gone; loaded by no page; named in ops-alerts-v2.test.mjs, ops-dead-css.test.mjs, ops-jobs-live-v2.test.mjs, ops-shell-pane-v2.test.mjs, ops-spend-v2.test.mjs, ops-usage-v2.test.mjs, ops-users-v2.test.mjs
 ops/assets/settings.css = gone; loaded by no page; named by no script
 ```
 
@@ -389,15 +465,15 @@ list typed here once said `ops.css` declares `.pill` and `.tbl`, and it declares
 never did.
 
 ```claims id=v1-v2-collision
-class names declared in both ops.css and aria.css = 47
+class names declared in both ops.css and aria.css = 48
 .btn = 7 selectors in ops.css, 4 in aria.css
 .budget = 4 selectors in ops.css, 3 in aria.css
 .card-foot = 3 selectors in ops.css, 2 in aria.css
 .card-head = 3 selectors in ops.css, 1 in aria.css
-.content = 3 selectors in ops.css, 2 in aria.css
 .legend = 4 selectors in ops.css, 3 in aria.css
-.nav-item = 9 selectors in ops.css, 6 in aria.css
-.seg = 5 selectors in ops.css, 4 in aria.css
+.lookup-input = 4 selectors in ops.css, 3 in aria.css
+.nav-item = 9 selectors in ops.css, 7 in aria.css
+.seg = 5 selectors in ops.css, 5 in aria.css
 ```
  **Which layer a pane is on is stated by its own page**, in the stylesheets
 and scripts its `<head>` loads, and nowhere else: a list written here by hand would have to be
@@ -423,10 +499,13 @@ Three things about `aria.js` are worth knowing before using it:
 
 - `Aria.icon(name)` returns an **SVGElement**, not a string. Nothing in this repository builds
   markup from a string, so the mock's `innerHTML` form could not come across.
-- The rail's badges and the account footer are **passed in** through `boot({ badges, account })`
+- The navigation's badges and the account are **passed in** through `boot({ badges, account })`
   and render nothing when absent. The mock hard-codes both; they are operational facts, and a
   dashboard that invents a count is worse than one that shows nothing.
-- `boot`, `icon`, `redraw` and `applyState` are the whole surface. There is no `Aria.icons()`.
+- `boot`, `icon`, `redraw` and `applyState` are the whole surface, plus three that the pane
+  shell reaches for: `appendBadge`, which draws a count the way the navigation does, and
+  `lookup` and `takeLookup`, the two ends of the header search's hand-off to Look up a user.
+  There is no `Aria.icons()`.
 
 Theme is **not** decided in `aria.js`. `theme.js` is a blocking script in every `<head>` and owns
 the pre-paint decision; `aria.js` reads what it wrote. The stylesheet's `:root` default has to
@@ -456,24 +535,50 @@ one. A pane that moves across layers changes this block in the same change that 
 suite is red.
 
 ```claims id=panes
-overview = index.html, shell-pane-v2.js, pane-overview-v2.css
+overview = index.html, shell-pane-v2.js, pane-status-v2.css + pane-overview-v2.css
 jobs = jobs-live.html, shell-pane-v2.js, pane-jobs-live-v2.css
 history = run-history.html, shell-pane-v2.js, pane-run-history-v2.css
-alerts = alerts.html, shell-pane-v2.js, pane-alerts-v2.css
+alerts = alerts.html, shell-pane-v2.js, pane-status-v2.css + pane-health-v2.css
+problems = problems.html, shell-pane-v2.js, pane-alerts-v2.css
 wearables = wearables.html, shell-pane-v2.js, pane-wearables-v2.css
 analytics = analytics.html, shell-pane-v2.js, pane-analytics-v2.css
 spend = spend.html, shell-pane-v2.js, pane-spend-v2.css
+delivery = delivery.html, shell-pane-v2.js, pane-delivery-v2.css
+review = review.html, shell-pane-v2.js, pane-review-admin.css
 evals = evaluations.html, shell-pane-v2.js, pane-evaluations-v2.css
 releases = releases.html, shell-pane-v2.js, pane-releases-v2.css
+usage = usage.html, shell-pane-v2.js, pane-usage-v2.css
+schools = schools.html, shell-pane-v2.js, pane-schools-v2.css
 users = users.html, shell-pane-v2.js, pane-users-v2.css
 settings = settings.html, shell-pane-v2.js, pane-settings-v2.css
 ```
+
+### The shell: five places, and a way into a user
+
+The navigation is five destinations rather than a list of panes: **Today**, **Growth**,
+**Health**, **Money** and **Aria AI**. On a desktop they are a 184px rail down the left; on a phone
+they are a bottom bar, and the old slide-in drawer is gone. Which pane a destination opens on, and
+which other pages sit inside it, is declared once in `pane-registry.js` (`destination` on each
+pane, and `DESTINATIONS`), so the rail, the bottom bar and the row of sibling pages under a title
+cannot disagree. A destination with a single page shows no such row. Nothing about the navigation
+varies by role: a destination the role cannot open still links to it and carries the badge that
+says why.
+
+Three things moved out of the rail. **Settings, Administrators, Sessions and Audit** are in the
+avatar menu at the end of the top bar, and so are the tour's two
+entries. **Look up a user** is the search at the top of every page: it carries what was typed to
+the users pane through `sessionStorage` rather than the address, because the lookup is audited and
+an address is logged and shared, and the users pane reads it once and removes it.
+
+The default theme is **dark**, whatever the operating system prefers; a stored `light` choice
+wins, and light stays fully supported through the same tokens. The accent is cyan `#00E5FF`;
+violet `#8B5CF6` is reserved for Aria AI.
 
 ### One registry, two shells
 
 `assets/pane-registry.js` holds `PANES`, `GROUPS`, `WAVES`, `RANGES`, `SCOPES` and `ENVS` — what
 each pane is called, the question it owns, which filters its own reads can honour, which roles
-may open it, and the id it answers to in the v2 rail. It used to live inside `shell.js`. It was
+may open it, and the destination it belongs to in the v2 navigation. It used to live inside `shell.js`. It was
 lifted out unchanged so that a v1 page and a v2 page cannot disagree about what a pane is: the
 rail on every page is drawn from this table, and a second copy of it would drift the first time
 somebody renamed a pane.
@@ -493,6 +598,7 @@ A v2 pane page loads, in this order:
 <link rel="stylesheet" href="assets/aria.css">
 <link rel="stylesheet" href="assets/shell-pane-v2.css">
 <link rel="stylesheet" href="assets/pane-<name>-v2.css">
+<link rel="stylesheet" href="assets/tour-v2.css">
 ...
 <body data-pane="<registry key>" class="is-booting">
 <script src="assets/pane-registry.js"></script>
@@ -501,6 +607,7 @@ A v2 pane page loads, in this order:
 <script src="assets/aria.js"></script>
 <script src="assets/shell-pane-v2.js"></script>
 <script src="assets/pane-<name>.js"></script>
+<script src="assets/tour.js"></script>
 ```
 
 and none of `ops.css`, `shell.js` or `icons.js`. `data-pane` rather than v1's
@@ -513,49 +620,84 @@ and none of `ops.css`, `shell.js` or `icons.js`. `data-pane` rather than v1's
 | `definePane(id, render)` | register what a pane draws. `render(content, pane)` gets the pane's `<main>` and its registry entry, after parsing and after the session is confirmed |
 | `init()` | boot this page. Automatic on a page whose `<body data-pane>` names a registered pane |
 | `filters()` / `resetRange()` | the current selection; put the range back to the pane's default |
+| `setScope(scope)` | for a pane that draws its own App control (`scopeInPane`): set the App, write it to the address, tell the other listeners |
 | `paneFilters(nodes)` | the pane's own controls, in the shared filter bar, replacing any it put there before |
 | `paneHref(paneId)` | a link to another pane, carrying only the filters that pane has |
-| `setBadge(railId, badge)` | a count beside a rail item, or `null` to remove it |
+| `setBadge(paneId, badge)` | a count beside every place the navigation names that pane, or `null` to remove it |
 | `region(content)` | the four preview states, as a region the pane owns |
 | `read(source)` | the pane's own read, through the local fixture hook |
 | `h` / `icon` / `card` / `cardHead` / `band` / `bandHead` / `stateBlock` / `link` | DOM builders, never `innerHTML` |
+| `dates` | how a day is written: `parse`, `monthDay`, `dayRange`, `headDate`, `updatedAt`, and `DAY` in milliseconds |
+| `trendChart(opts)` | the line chart Today and Growth share: a lead series on a labelled scale, further series on the same scale, the week before as a dashed ghost, and a "Week high" mark only when the lead's whole week earns it |
+| `delta(active, before, comparison)` | the change in people against the window before, as a difference and never a rate |
+| `tip(id, text)` | an info icon that carries what a figure counts, shown on hover and focus, put away with Escape |
+| `usageWindow` | what a `/api/ops/usage` window covers, for every pane that prints figures from it: `span`, `noStoredDays` (nothing aggregated, so a stored-day figure of zero is not a measured zero), `storedDayGap`, and `partial` (some of the window covered, not all of it) |
+| `sections(opts)` | a page of independent reads that degrade one section at a time: per-read generations (the newest ask of a read wins), a Try again that re-reads only that read, and focus and speech for what comes back |
 | `announce` / `toast` / `fmt` / `safeHref` / `isLoopback` / `failureMessage` / `panes` | the rest |
 
 Two events fire on `window` once the shell is in the document: `ops:ready` and then `ops:filters`,
 which fires again on every change. Both carry the starting selection, so a pane never reads the
 querystring itself.
 
-Rail badges and the account footer are passed through `Aria.boot({ badges, account })` and render
+Navigation badges and the account are passed through `Aria.boot({ badges, account })` and render
 nothing when absent. Wire them from a real read or pass nothing: a dashboard that invents a count
-is worse than one that shows nothing. Overview's Problems badge is the count from
-`/api/ops/alerts/problems`, and it is removed when that read comes back empty.
+is worse than one that shows nothing. Today's Problems badge is the count from
+`/api/ops/alerts/problems`, filed under the Health pane's id (`alerts`) and worn by the Health
+destination (and by the Health link in the sub-navigation of its other pages), and it is removed
+when that read comes back empty. Today, Health and Problems each set it from the same read.
 
 ## What this release does and does not do
 
 The shell, the sign in, and the design system are built. Of the panes, **Problems** is complete:
 it reads the live problems and alert rules, takes a problem on, closes it with a reason, tunes a
 rule where the role allows it, and states whether the alerting is armed and where what it finds
-is sent. **Overview** answers both of its questions from live reads. The status ribbon and the
-needs-attention queue come from the problems API, and every entry opens the pane that owns the
-work; the four headline figures, the activity line, and the list of what is
-deliberately not drawn come from `GET /api/ops/summary`, which composes them server side.
+is sent; it is `problems.html`, and Health's cards open it. **Health** answers whether anything
+is wrong and whether Aria is keeping up, from `/api/ops/alerts/problems`, `/api/ops/alerts/rules`,
+`/api/ops/jobs`, `/api/ops/runs?range=24h` and `/api/ops/costs?range=month`, each on its own terms:
+a read that fails takes its own card and says so, with its own Try again, and the page says it
+could not be read only when every core read failed. The cost feed is not core, so its failure is a
+"Not read" row and no more. **Today** answers its three questions from live reads — how many people used the app this
+week, is it working, and is anything wrong — and owns no detail: every figure on it is a doorway
+into the page that owns the question. It makes seven reads, each on its own terms: the people
+figure and the AI run count from `GET /api/ops/summary`; the daily lines from `/api/ops/usage`;
+the queue from `/api/ops/alerts/problems`; whether
+anything is in a position to notice from `/api/ops/alerts/rules`; what is running, queued and
+stuck from `/api/ops/jobs`; how the last 24 hours went from `/api/ops/runs`; and the latest billed
+day from `/api/ops/costs`. Every read is carried as a value, so a read that is down takes only its
+own section off the screen and gives it a Try again that re-reads only that read. Each read has its
+own generation, so overlapping retries of one section are superseded and the newest answer wins in
+whichever order they come back, while another section's retry is left alone. An operator who
+cannot see spend can still act on a critical problem.
 
-Three things about that pane are rules rather than styling, and each one is a rule about not
-drawing something. Every figure is labelled with the window the answer says it covers, read from
-the payload's `window`: the activity line accepts both the day-grain answer already in production
-and the hour-grain answer that restores the approved last-24-hours chart, so the site and API can
-deploy in either order without inventing a window. Every block carries an `availability` state and its figures are
-absent from the payload unless that state is `ready`, so a tile that is not ready renders words
-and never a numeral. And the two apps are never added together: the activity line is one series
-per app, and the headline people figure is the platform's own distinct count rather than the sum
-of the two, because somebody who used both is one person.
+Five things about that pane are rules rather than styling, and each one is a rule about not
+drawing something. **Empty never means zero**: every block carries an `availability` state and its
+figures are absent from the payload unless that state is `ready`, so a tile that is not ready
+renders words and never a numeral. **The two apps are never added together**: the headline people
+figure is the platform's own distinct count rather than the sum of the two, because somebody who
+used both is one person, and the change in active people is an absolute difference rather than a
+rate. **Nothing absent is filled in**: a day with no reading is a gap in the line. **"No critical
+issues" is a claim**, printed only after a complete, readable problems result and only when
+something was in a position to notice; a failed, capped or unreadable problems list (one with no
+list in it at all is a failed read, never an empty queue), or checks that are not running, say so
+instead, and the health line carries a state of its own for "no alert destination set". The claim
+is about the problems and nothing else, so what it leaves out is printed beside it in the
+secondary ink, at 14px, one note per kind and each a count of the checks it is true of: "N checks
+not reporting" for enabled rules that have not reached a verdict, and "N checks stale" for rules
+whose own last verdict is more than fifteen minutes old. A rule is in one kind only, and a current
+check never vouches for a stale one, so one rule evaluated five minutes ago beside another last
+evaluated in 2020 reads "No critical issues" with "1 check stale", while two current rules read it
+with nothing beside it. The fifteen minutes is `STALE_AFTER_MS` in `alerts-model.js`: the rules
+payload carries no interval per rule, so it is the one engine cadence (five minutes, per the
+backend's alert runbook) times three cycles, the runbook's own point at which the evaluation job
+is not running. A problems read that fails says "Couldn't load problems" instead of the claim.
+And **a moment is earned or it is not drawn**: each tile under "This week" has one rule and
+renders only when its own reads prove it, and the strip draws only the tiles that were earned, so
+it can hold two, one, or none and then is not drawn at all. A read that fails removes its tile.
+There are two moments, the best mobile day and more AI runs than the week before. A "most paying"
+moment is not drawn at all.
 
-The cost tile draws no budget bar. Nothing in the platform records a cloud budget, so the route
-marks the figure `basis: 'spend'` and names the gap in `omissions`, and the pane prints the
-omission with its reason instead of drawing a track against a target that does not exist. The
-same list is what replaced the old "Not on this page yet" block, and it is rendered from the
-answer rather than from a list in the client, so a figure that gains a source leaves it without
-an edit here.
+The cost tile draws no budget bar and no forecast. Nothing in the platform records a cloud budget,
+so there is no target to draw a track against, and only billed usage to date is stored.
 
 **Happening now** draws the live queue from `GET /api/ops/jobs`, which app-backend serves off the
 job lifecycle state recorded by Stadiora/Aria#5561. It has counts by state, and a working set of
@@ -615,18 +757,19 @@ says why, and Hide content removes the text from the DOM.
 A read answers with at most 100 problems, worst first and then oldest, and there is no second
 page. A full page therefore keeps the oldest problem in each severity and drops the most recent,
 which is the opposite of what a window ending today needs. When a page comes back full, both
-Overview and Problems say so and every count reads as "at least"; on Problems the whole of the
+Today, Health and Problems say so and every count reads as "at least"; on Problems the whole of the
 "how the watching is doing" card — the fortnight's opened and closed counts, the median time to
 take one on, and the false-alarm figure — says it cannot be worked out rather than showing a
 number that is quietly short.
 
-**People and usage** and **Cloud costs** are drawn in full: every state, every card, and the
-whole of the copy. Both read their live endpoints, `GET /api/ops/usage` and `GET /api/ops/costs`,
-and land on an honest state rather than a zero wherever an answer carries no figure.
+**Growth**, **Usage detail** and **Money** are drawn in full: every state, every card, and
+the whole of the copy. They read their live endpoints, `GET /api/ops/usage` and
+`GET /api/ops/costs` (Growth also reads `GET /api/ops/summary` and `GET /api/ops/releases`), and
+land on an honest state rather than a zero wherever an answer carries no figure.
 
 **Settings** is built, and changes configuration rather than only reporting it — it is not the
 only pane that writes, which this file used to claim; see the derived block in the Settings
-section below. The section on it below is worth reading before the page is used. **Aria quality** lets
+section below. The section on it below is worth reading before the page is used. **Aria AI, More** lets
 viewers, operators and owners validate synthetic dataset declarations. Paste an input object
 containing `datasets` and `fixtureDigests`; the page supplies the operation envelope. The server
 returns manifest digests or field paths and reason codes. Editing the input clears the old
@@ -634,7 +777,7 @@ result. Validation stores no dataset, inspects no referenced bytes, verifies no 
 and grants no evidence access or release approval.
 
 Owners and operators can also submit a local synthetic
-or exactly authorised production-derived file to the shared Ciel operation. The page sends no
+or exactly authorised production-derived file to the shared SEVAL operation. The page sends no
 credential or endpoint in request data, renders no raw evidence or storage location, and never
 describes quarantine or approval as admission, evaluation consent, training consent, access,
 export permission, or proof of de-identification.
@@ -662,8 +805,6 @@ seconds and milliseconds are omitted. A repeated fall-back hour cannot encode wh
 was intended; native JavaScript parsing selects the earlier occurrence, so this is not an exact
 instant round-trip for the later occurrence. Manual edits still use the displayed local time,
 and the future-date and 90-day retention bounds are unchanged.
-The scoring portion remains an explicitly labelled drawing with invented figures. The section
-below describes that preview separately from the working declaration, quarantine and approval tools.
 
 **App releases** and **Look up a user** are built. Everything either of them shows comes from the
 operations API; neither holds any data of its own, and where the API answers with nothing the
@@ -696,7 +837,7 @@ set of constraints:
   you nothing about who has an account.
 - **Every lookup is recorded**, with the reason the form makes you type, and the record is
   built so it would be safe to show the athlete. It is on the page, per account, under
-  **Who looked**. A response that does not confirm a record says so on screen rather than
+  **Access history**. A response that does not confirm a record says so on screen rather than
   looking identical to one that does, because a promise nobody can falsify is not a promise.
 - **Masked by default, and a missing flag is masked.** Masking happens in the operations API,
   not here, and this directory never derives a mask from a real value. Only an explicit
@@ -736,17 +877,20 @@ piece of infrastructure rather than per app and splitting a shared bill by clien
 invented number.
 
 That rule now binds a built pane to what its own reads can carry, through the registry's
-`filterNote`. Overview declares no scope, range or environment control, because everything it
-draws is the state of things right now, across every app, in production; Problems keeps its
+`filterNote`. Today declares no scope, range or environment control, because everything it
+draws is the state of things right now, across every app, in production, and it carries no note
+either: there is no control, so there is nothing to apologise for. Problems keeps its
 window, which is applied to the problems that were read and disclosed in the count line under
 the list, and drops the environment control, because a problem carries no environment to filter
 on. A control that moves and changes nothing is worse than no control: it leaves Staging showing
-in the bar over production figures. Both say so where the control would have been, and both get
-their controls back when something can carry them.
+in the bar over production figures. Problems says so where the control would have been, and gets
+its controls back when something can carry them.
 
-People and usage and Cloud costs keep the controls the registry gives them, and now every one of
-those controls is carried into the read: People and usage sends `scope`, `range` and `env`, and
-Cloud costs sends `range`. That is not automatic. Both read APIs answer a request with no
+Usage detail keeps the controls the registry gives it, and every one of them is carried into the
+read: it sends `scope`, `range` and `env`. Money declares none in the shell's bar and owns its
+month picker, which sends `range`. Growth has none: it asks for the last seven whole UTC days and
+for thirty, and says which seven, so a bar that offered a window the page then ignored would be
+the failure the registry exists to prevent. That is not automatic. Both read APIs answer a request with no
 querystring rather than refusing it, so a pane that pointed at an endpoint and forgot the query
 would draw confident figures for every app over thirty days on production, with the operator's
 own selection sitting in the bar above them.
@@ -757,8 +901,8 @@ rule exists:
 - **Cloud costs no longer offers Custom.** This bar carries a range name and no bounds, so a
   custom window reaches the cost API with no start and no end and is refused
   (`ops_cost_range_unsupported`). Left in the list it would be a selectable option whose only
-  outcome is a failure card with a retry that cannot succeed. It comes back when the bar grows
-  date controls to fill it.
+  outcome is a failure card with a retry that cannot succeed. Money's own picker offers four
+  named windows and no Custom for the same reason.
 - **App releases no longer offers a range.** `ops_release_snapshots` is upserted per track, so it
   holds current state and no history; the route accepts a range and echoes it, and not one field
   in the response varies by it. The control is removed rather than labelled, and a `filterNote`
@@ -774,8 +918,8 @@ lifecycle state is kept per job type and written by production workers only, so 
 app nor an environment to narrow by; What happened's run record carries no client app or
 environment column at all. No bar on this dashboard can supply a start and an end. All of it is
 now declared `false` — or, for the
-custom window, simply not listed — and one `filterNote` on each pane says why, which is what
-Overview has done since it was built.
+custom window, simply not listed — and one `filterNote` on each pane says why. Today needs no
+note, because it has no control for one to stand in for.
 
 What happened keeps its window, and since `GET /api/ops/runs` takes one, the window is now
 *sent* rather than applied to what came back. That moves the pane from the answer-side half of
@@ -797,24 +941,77 @@ cannot be reached through the URL — is deliberately not asserted there: the sh
 undeclared filter before a pane sees one, so no mutation of a pane can turn that claim red. The
 narrower shell-level claim that can fail — that a pane is offered exactly the filters it
 declared and never one more — is held in `scripts/ops-shell-pane-v2.test.mjs`, and what the two
-pane suites hold instead is what their own bar draws. Cloud costs is the single exclusion: that file does not boot it, so
-nothing there proves its windows. The lock pins the exact claim it is excused for by name **and
-by value**, so a filter or a window added to it is red as well. The pane itself is on the v2
-bootstrap like every other — the `panes` block above is what says so — and the exclusion is now
-about what that file boots rather than about which shell the pane is on.
+pane suites hold instead is what their own bar draws. Money is the single exclusion: its picker is the pane's own and not a
+shell filter, so that file cannot bind it, and what the picker offers is proved in
+`scripts/ops-spend-v2.test.mjs`, where the control is. The pane itself is on the v2 bootstrap
+like every other — the `panes` block above is what says so.
 
 Role differences surface in navigation affordances only at this stage. Settings is owner only,
-so a non-owner sees it marked in the rail and lands on a state that names the role it needs
+so a non-owner sees it marked in the avatar menu and lands on a state that names the role it needs
 rather than a destination that silently vanishes. The server enforces this independently; the
 client renders a fact, it does not decide one.
+
+## The guided tour
+
+`assets/tour.js` explains the dashboard to the person using it. It is mounted by its own script,
+after the shell says the page is up, so `assets/shell-pane-v2.js` carries no tour code:
+
+- **About this page**, in the avatar menu, opens the steps for the pane on screen, at any time.
+- **Take the tour** in the avatar menu walks every pane `assets/pane-registry.js` declares,
+  in the order it declares them, and carries on to the next pane's page at the end of each.
+
+Every pane's first step is made from its registry entry: its question, and what its filter bar
+can and cannot do. The rest are one table in the file, keyed by the registry's pane keys. Each
+names an anchor in the pane's own markup. When the anchor is on screen the step outlines it and
+reads what it currently says; when it is not, the step says why, in the terms of the state the
+pane is in. A figure's step says what it counts, its grain and window, where it comes from, and
+what healthy and worrying look like. A control's step says what it does, who may use it, what
+gets recorded and what cannot be undone. A role that may not use a control is told so instead of
+being pointed at something that is not drawn for it, and an owner-only pane explains the
+refusal card the shell draws in its place.
+
+**The tour explains and never does.** It presses no pane control, submits no form and sends no
+request; the only thing it can do is move to another pane's page.
+
+**Where it stops is kept** in `localStorage` under `ops-tour-progress`: the pane, the step,
+whether the dialog was open, and whether the tour was dismissed or finished. A reload brings an
+open dialog back at the same step; a dismissed tour stays closed and the avatar menu offers to resume
+it.
+
+**Metric wording is quoted, not paraphrased**, where the metric definitions in the Aria monorepo
+define the figure (`docs/ops/operations-dashboard-metric-definitions.md`). The quotes carry the
+heading and the commit they were copied at, and `scripts/fixtures/ops-metric-definitions.excerpt.md`
+holds the same paragraphs, verbatim, at that commit. `scripts/ops-tour-coverage.test.mjs` holds
+every quote to that excerpt and requires every glossary term in it to be explained by some step.
+What that cannot do is read the monorepo: a change to the definitions there is not seen here
+until somebody copies it across and moves the pin. Figures that document does not define, such
+as cloud spend and store tracks, say where they come from instead.
+
+The same file holds the tour to the panes: every pane the registry declares has steps, every
+step's anchor is on its pane once the pane has drawn its data, and every section a pane draws is
+covered by a step, so a band added to a pane without a tour entry is a red run. What the dialog
+does, from focus to what is remembered, is `scripts/ops-tour-dialog.test.mjs`.
+
+Neither suite lays the tour out. To see it, run `.github/workflows/ops-tour-render.yml` from the
+Actions tab. It runs `scripts/render-ops-tour.mjs`, which opens the tour from "About this page"
+on every pane the registry declares, in both themes, at 1440x900 and 375x812, and photographs
+every step of each pane's guide, plus the first dialog of "Take the tour" and the avatar menu's block that
+offers it at each theme and width. The pictures and an index naming each one's pane, theme, width
+and step are uploaded as the `ops-tour-render` artifact. It runs by hand, and on its own only for
+a pull request that changes the workflow or its script. It is not a guard: it fails only when a
+picture could not be taken, and what the pictures show is for a person to judge.
+
+`shell-v2.html` has no tour. It is a picture of the design system with invented figures and no
+registry behind it, so a tour there would describe numbers that mean nothing.
 
 ## The two understand panes
 
 ### Where their figures come from
 
-Both panes read a live endpoint: Cloud costs reads `GET /api/ops/costs?range=`, and People and
-usage reads `GET /api/ops/usage?scope=&range=&env=`. Each builds its query from the shell's
-filter state at the moment of the call, so the request and the bar cannot disagree.
+Both panes read a live endpoint: Money reads `GET /api/ops/costs?range=`, and Usage detail
+reads `GET /api/ops/usage?scope=&range=&env=`. Each builds its query from the control's
+state at the moment of the call — the shell's bar for Usage detail, Money's own picker for
+Money — so the request and what the operator chose cannot disagree.
 
 The query is as load bearing as the path, and easier to leave off. Neither route refuses a
 request that arrives without one: costs falls back to this month and usage to every app over
@@ -861,7 +1058,7 @@ The headline label follows the range in the answer rather than saying "Month to 
 the window is. That was invisible while the pane had no endpoint and would have put those words
 over a twelve month bill the day it got one.
 
-**People and usage** expects `asOf`, `window`, `coverage`, `apps`, `cohorts` and `features`.
+**Usage detail** expects `asOf`, `window`, `coverage`, `apps`, `cohorts` and `features`.
 `availability.state` is `ready`, `insufficient`, or `not_reporting`. `notReporting` names each
 selected app that has no reading in the window, and those apps get no column. When the split
 card or the empty card has an app missing for that reason, it prints the route's `detail` for
@@ -1014,15 +1211,22 @@ every `/api/…` string literal that file spells:
 
 ```claims id=pane-read-endpoints
 pane-alerts.js = /api/ops/alerts/problems, /api/ops/alerts/problems/, /api/ops/alerts/rules, /api/ops/alerts/rules/
-pane-analytics.js = /api/ops/usage
+pane-analytics.js = /api/ops/growth, /api/ops/releases, /api/ops/summary, /api/ops/usage
 pane-data.js = (no route literal)
-pane-evaluations.js = /api/ops/ciel/operations
+pane-delivery.js = /api/ops/costs, /api/ops/runs, /api/ops/seval/admin/reviews/queue, /api/ops/summary
+pane-evaluations.js = /api/ops/seval/admin/datasets/, /api/ops/seval/admin/overview, /api/ops/seval/admin/scenarios/, /api/ops/seval/operations
+pane-health.js = /api/ops/costs, /api/ops/moderation/reports
 pane-jobs-live-v2.js = /api/ops/jobs
-pane-overview.js = /api/ops/alerts/problems, /api/ops/alerts/rules, /api/ops/summary
+pane-overview.js = /api/ops/costs, /api/ops/growth, /api/ops/summary, /api/ops/usage
 pane-registry.js = (no route literal)
 pane-releases.js = /api/ops/releases
+pane-review-admin.js = /api/ops/seval/admin/reviews/adjudications, /api/ops/seval/admin/reviews/items/, /api/ops/seval/admin/reviews/labels, /api/ops/seval/admin/reviews/queue
 pane-run-history-v2.js = /api/ops/runs
+pane-schools.js = /api/ops/schools, /api/ops/users/lookup, /api/public/schools/
 pane-spend.js = /api/ops/costs, /api/ops/summary
+pane-status.js = /api/ops/alerts/problems, /api/ops/alerts/rules, /api/ops/jobs, /api/ops/runs
+pane-ugc.js = /api/ops/moderation/reports, /api/ops/moderation/reports/
+pane-usage.js = /api/ops/usage
 pane-users.js = /api/ops/users/, /api/ops/users/lookup
 pane-wearables-v2.js = /api/ops/wearable-sync
 ```
@@ -1048,8 +1252,8 @@ problems, People reveals a masked field, and Aria quality posts an evaluation. D
 than asserted, from the HTTP method each file spells:
 
 ```claims id=write-capable-assets
-ops assets naming a write method = job-actions-v2.js, login.js, pane-alerts.js, pane-evaluations.js, pane-run-history-v2.js, pane-users.js, session.js, settings.js, setup.js
-of those, pane scripts = pane-alerts.js, pane-evaluations.js, pane-run-history-v2.js, pane-users.js
+ops assets naming a write method = job-actions-v2.js, login.js, pane-alerts.js, pane-evaluations.js, pane-review-admin.js, pane-run-history-v2.js, pane-schools.js, pane-ugc.js, pane-users.js, session.js, settings.js, setup.js
+of those, pane scripts = pane-alerts.js, pane-evaluations.js, pane-review-admin.js, pane-run-history-v2.js, pane-schools.js, pane-ugc.js, pane-users.js
 ```
 
 `settings.js` is the v1 script, `job-actions-v2.js` is the shared cancel/retry helper, and
@@ -1165,64 +1369,57 @@ refused sign in.
 - There is **no filter bar**. The registry gives Settings no scope, range or environment, and the
   shell draws a bar only for the filters a pane's own reads can honour.
 
-## The Aria quality pane
+## The Aria AI panes
 
-`evaluations.html` runs on the v2 shell and loads `aria.css`, `shell-pane-v2.css` and
-`pane-evaluations-v2.css`. It is the one pane where **most of what is on screen is a drawing**,
-and everything about how it is built follows from that.
+Aria AI is three pages on the v2 shell, one h1 and a row of tabs: **Delivery**
+(`delivery.html`), **Human review** (`review.html`) and **More** (`evaluations.html`). Each loads
+`aria.css`, `shell-pane-v2.css` and its own sheet. The registry gives all three the same
+`heading` and `headIcon`, so the top bar reads "Aria AI" with a violet sparkle on each tab, and
+Delivery puts the date and its `Updated` time in the slot the other panes use for the date.
 
-**All six Ciel forms submit to the backend, and the scoring half does not exist.**
-Dataset declaration validation calls the shared Ciel operation using supplied inputs.
-Evidence quarantine, the three approval forms and the admission form also submit to the shared
-operation route; the backend decides whether each request is available and allowed. The pane
-tells operators before submit that quarantine answers only when storage and authority settings
-are configured, that ADR 0040 keeps approval actions closed until an external qualification
-issuer exists, and that admission is an owner-only receipt-producing state transition. If the
-backend refuses, submitting changes nothing and the pane shows the refusal. Below those
-forms is a design for a scoring harness that has no code, no endpoint and no stored score. The
-numbers in it were invented to draw the layout.
+**Delivery** answers "is the AI working?" from three reads: `/api/ops/summary` (jobs worked and
+failed), `/api/ops/runs` (what finished, hour by hour), `/api/ops/costs` (the AI line of the
+bill) and, for owners, operators and viewers, `/api/ops/seval/admin/reviews/queue`. Nothing is
+drawn from a figure the API did not give:
 
-**How a reader tells one from the other**, three ways over, never once in colour alone:
+- **Worked** is `completed` out of `completed + failed`. A cancelled run is neither.
+- The **chart** and the **By job** table are drawn only from a complete list: `truncated` is
+  false, the list holds as many runs as the summary counted, the window is exactly 24 hours and
+  every run has a finish time and a type. Otherwise the box says which of those is missing.
+- The **change since last week** shows only when the week before was fully reported. Otherwise
+  it says how many of the 7 days were.
+- **Cost** is this month's AI line, or last month's when this month is not yet published. It
+  names the days the bill covers from the bill's own `actualThrough` ("Oct 1–7", or the month
+  once it is billed to its last day), because the page's `Updated` time is the summary's and the
+  bill is a different read. When the bill's collector has failed, is switched off or its
+  figures are more than twice the bill's own `publishLagHours` old, a line beside the amount
+  says so, in the words the Money pane uses ("Collection failing, showing the last good
+  figures", "N hours behind").
+- **Human review** lists three open items at most, with "See all" for the rest, and prints a
+  plus on the count when the queue was capped or only partly read.
+- Each read fails on its own with its own retry, so one failure does not blank the page.
 
-1. **A stamp in every band's status slot**, carrying a word and a glyph: `Works now` on every
-   working form band, and `Invented figures` on all three drawn bands. Same chip, same slot, so they read against
-   each other, and a screenshot of any one band still carries its own stamp.
-2. **A banner above the drawn half**, headed *The scoring harness is not built yet*, which states
-   in one sentence that every figure below it was made up.
-3. **The surface.** The drawn half sits on a flat, dashed, hatched panel with none of the lit top
-   edge that makes a working card read as a raised object — the same treatment Settings uses for
-   a card with no API behind it, so the two panes teach one vocabulary rather than two.
+**Human review** is a list of answers waiting for a person. Each row is the question being
+judged, its area and whether anyone has rated it or reviewers disagree. Review opens one answer
+with its sources, what to judge it on and the ratings already given; a person rates it, or
+settles a disagreement after seeing the other ratings. The queue rows stay short; the opened
+answer shows the outcome digest and the criterion digest in full, because they name the exact
+versions being rated and the request carries them. Every action and field there is at least 44px
+tall and every line of text at least 14px, which
+`scripts/ops-review-controls-rendered.test.mjs` measures in Chrome at 390px and 1536px.
 
-`scripts/ops-pane-evaluations.test.mjs` holds that partition in both directions: every band
-inside the drawn panel is stamped `Invented figures` and none is stamped `Works now`, every band
-outside it is the reverse, **neither set is empty**, and **neither a two-decimal figure nor any
-string in the file's hand-written invented inventory appears outside the panel in the two render
-states it sweeps**. Moving one band across the boundary turns seven tests in that file red.
-Nothing real on this pane is written as a two-decimal figure, which is what makes that sweep a
-usable rule rather than a coincidence: submitted tools print digests, metadata or backend refusals, and the disclosure copy prints no figures.
+**More** holds the tools an operator uses less often, under plain names: the scenario
+catalogue and its runs, checking a dataset declaration, putting evidence into quarantine, the
+qualified approval handoff and admitting synthetic evidence. Where each moved from: *Dataset
+tools* is the dataset declaration check, *Scenario catalogue* and the run list are the
+catalogue and runs, quarantine, approval and admission are unchanged. Role gates are unchanged:
+reading a prompt is owner-only, quarantine needs an operator, admission needs an owner, and the
+backend still decides each request.
 
-The sweep reads one string taken from `<body>` with the panel's subtree removed, so it covers the
-shell's live region — `announce()` is how a screen-reader operator hears every success here, and
-the stamps are visual chips — and it finds a phrase split across sibling elements, which bolding a
-number inside a sentence produces and which a per-element sweep walked past. It also reads text
-carried on attributes, listed once as `SPOKEN_ATTRS` in that file and nowhere else, because an
-enumeration repeated in prose goes stale the round after the list is widened — **and separately
-the live `value` a control is holding**, which is a property rather than an attribute: this pane
-assigns `expiry.value` and `mediaType.value` in JS, where `getAttribute('value')` returns nothing
-and the box on screen is full. Two shapes qualify: text painted on screen, like a field's value or
-a placeholder shown until the operator types, and text a screen reader substitutes for the
-element's own, like an `aria-label` — a figure in the second is worse than one in the live region,
-because it suppresses the real words underneath it as well. The two states are the booted page and
-the page after the dataset and quarantine forms have been submitted and answered. This sweep
-does not cover post-submission approval or admission states or error branches.
-
-Three gaps, each measured rather than guessed, with a row of the PR's battery behind it. **The
-inventory is hand-written and nothing proves it is complete**: a bare count, or a round number in
-a new sentence, is invisible to it. **The error branches are a third render state nothing reads**:
-a score in a validation failure message leaves the suite green, while the same string on a
-boot-state hint turns three tests red. **A figure split mid-token** across two elements joins with
-a space here and without one in a browser. Adding invented data to this pane means adding it to
-the inventory by hand, and the test file says so where a reader will meet it.
+The page used to end with a drawing of a scoring harness filled with made-up figures, stamped
+"Invented figures". It, the stamps and the banner are gone with the figures. Nothing replaced
+them, and `scripts/ops-pane-evaluations.test.mjs` asserts that no preview, stamp, meter or
+two-decimal score has come back.
 
 **What the working forms do.** Validation takes an input object containing `datasets` and
 `fixtureDigests`; the page supplies the operation envelope. The server returns manifest digests
@@ -1242,8 +1439,8 @@ recorded decision: under ADR 0040, approval actions stay closed until an externa
 issuer exists. The page cannot grant qualification; it submits and renders the backend response.
 
 Owners also see the admission form. It submits only synthetic admission metadata and approval
-identity, never raw bytes or a caller-supplied target digest. The success state says receipt only
-and no access granted; denial and stale-binding errors keep the backend's reason visible.
+identity, never raw bytes or a caller-supplied target digest. The success receipt is headed
+`Admitted, no access granted`; denial and stale-binding errors keep the backend's reason visible.
 
 The retention field shows the browser's local timezone and submits UTC. Its default starts
 30 elapsed days ahead and uses the offset at that future instant, including DST changes,
@@ -1255,32 +1452,16 @@ and the future-date and 90-day retention bounds are unchanged.
 
 **Where the pane departs from `docs/mocks/ops-dashboard-v2/evaluations.html`:**
 
-- **The operation bands come first, then the banner, then the drawing.** The mock opens with the
-  banner, because the mock is a drawing of a pane where nothing is built. Here the Ciel operation forms submit to the backend, so a page that opens by saying it is not built
-  would be false. The banner sits directly above the
-  half it describes and its claim is scoped to that half.
-- **The drawn half is not faded.** The mock sets `opacity: .55` over it, which multiplies every
-  ink in the panel and takes text the v2 palette places at 4.5:1 down below 3:1. The dashed
-  hairline, the flat fill and the hatch carry the same "this is not a thing yet" reading without
-  moving a single colour.
-- **The drawn half is not `aria-hidden`.** The mock hides it from assistive technology, which
-  hides the warning too. Every drawn band carries a real, announced stamp instead: the mock's own
-  stated reason for per-band stamps was that a screenshot of one card still carries the warning,
-  and a screen reader user has the same problem.
-- **The drawn half holds no control.** The mock keeps `Open run` buttons in it under
-  `pointer-events: none`, which leaves them in the tab order inside a hidden subtree. A control
-  that changes nothing is worse than no control; they are gone. The test asserts the panel holds
-  no control at all and exactly one focus stop — the table that scrolls sideways on a phone,
-  which is named and reachable because a scroll region a keyboard cannot get to fails WCAG
-  2.1.1 — while every working band contains at least one control.
-- **No sparkline over the version list.** Both draw the same seven figures; that is one fact
-  captioned twice.
-- **No `including the 0.82 on Overview`.** Overview prints no quality figure, so the sentence
-  describes something that is not there.
-- **No `.why` annotation blocks.** They are the mock's design commentary, gated behind its own
-  notes toggle, and are not part of the pane.
-- **No filter bar controls.** The registry gives this pane no scope, range or environment and
-  carries a note saying why; the shell prints the note where the controls would have been.
+- **The mock's scoring harness is not built.** It was a drawing: a banner, stamped bands, a
+  score table, meters and a version list, all with made-up figures. There is no scoring code,
+  endpoint or stored score behind it, so the page ends with the real tools and nothing else.
+- **The pane is the third tab of Aria AI**, named More, and the page title is the shared
+  "Aria AI". The tools keep their forms and gates; only their titles are plainer.
+- **The page draws no filter bar.** The registry gives this pane no scope, range or
+  environment, and with no note to print the shell draws nothing where the bar would be.
+- **An admission receipt carries no chip.** Its heading says what happened,
+  `Admitted, no access granted`, and the quarantine receipt's heading says the same in its own
+  words. A status chip beside a receipt repeated the heading.
 
 ## Departures from the approved mocks
 
@@ -1399,15 +1580,13 @@ those panes now.
     ```claims id=scroll-wrapper-position
     ops.css .table-wrap = position: relative
     pane-alerts-v2.css .scrollx = position: relative
-    pane-analytics-v2.css .u-scroll = position: relative
-    pane-evaluations-v2.css .tbl-wrap = position: relative
+    pane-alerts-v2.css .ugc-preview = position: relative
     pane-jobs-live-v2.css .u-scroll = position: relative
     pane-releases-v2.css .tbl-scroll = position: relative
     pane-run-history-v2.css .rh-content-region = position: relative
     pane-run-history-v2.css .tbl-wrap = position: relative
     pane-settings-v2.css .tbl-wrap = position: relative
-    pane-spend-v2.css .sp-scroll = position: relative
-    pane-users-v2.css .tbl-wrap = position: relative
+    pane-usage-v2.css .u-scroll = position: relative
     pane-wearables-v2.css .u-scroll = position: relative
     ```
 
@@ -1422,13 +1601,16 @@ those panes now.
     the most expensive way — a reassuring sentence nobody re-derived. Panes ship them:
 
     ```claims id=sr-span-classes
-    absolutely positioned screen-reader classes = aria.css .sr, ops.css .sr-only
-    ops assets drawing one = aria.js, operate.js, pane-alerts.js, pane-analytics.js, pane-data.js, pane-releases.js, pane-users.js, pane-wearables-v2.js, settings.js, shell-pane-v2.js, shell.js
+    absolutely positioned screen-reader classes = aria.css .sr, ops.css .sr-only, pane-health-v2.css .job-head, pane-health-v2.css .run-head
+    ops assets drawing one = aria.js, operate.js, pane-alerts.js, pane-analytics.js, pane-data.js, pane-delivery.js, pane-health.js, pane-releases.js, pane-spend.js, pane-status.js, pane-usage.js, pane-users.js, pane-wearables-v2.js, settings.js, shell-pane-v2.js, shell.js
     ```
 
-    `pane-alerts.js` puts a `caption.sr` inside `table.tbl` inside `div.scrollx`; `pane-users.js`
-    and `pane-releases.js` do the same inside `div.tbl-wrap` and `div.tbl-scroll`. Of those three
-    wrappers, Releases' and People's are now positioned and Alerts' `.scrollx` is still static in
+    Health's job and run tables hide their header rows the same way on a phone (`.job-head`, `.run-head`),
+    and neither table sits in a sideways scroller, so there is no wrapper for the row to resolve past.
+    `pane-status.js` draws the `.sr` text for the problem rows that Today and Health share.
+    `pane-alerts.js` puts a `caption.sr` inside `table.tbl` inside `div.scrollx`; `pane-releases.js`
+    does the same inside `div.tbl-scroll`, and `pane-users.js` puts one on its access table, which
+    sits in no wrapper at all. Of those wrappers, Releases' is positioned and Alerts' `.scrollx` is still static in
     the block above, so for that one the containing block of the caption is not the wrapper. Nothing is broken on screen anyway, for a reason this item had never stated: a
     1px-wide clipped caption's static position is the table's left edge, so resolving past the
     wrapper adds no scroll width to the right of anything. That is a claim about layout, not
@@ -1457,61 +1639,64 @@ those panes now.
     narrow enough to fit. It was found by the check in `scripts/check-ops-narrow-overflow.mjs`
     running in CI, after a local run of the same commit had passed.
 
-### Overview on v2: where the pane departs from the mock
+### Today on v2: where the page departs from the mock
 
-`docs/mocks/ops-dashboard-v2/index.html` in the Aria monorepo is the approved design. The pane
-follows its structure, its drill-down paths and the rules its README calls normative.
+The approved design is the Today pair in the R54 set, `T-desktop` and `T-phone`. The page follows
+its structure, its order, its colours and its rule that every figure is a doorway into the page
+that owns the question. The mock is a still picture with hand-written sample text and the page
+writes its words from the answers, so wording, exact dates and the chart ceilings differ in more
+places than are listed here. The list is the departures that carry a decision, read as "these are
+on purpose and here is why", not as "everything else is identical".
 
-The list below is **not a complete diff against the mock** and does not claim to be. It names
-the departures that carry a decision: a thing the mock draws that nothing behind the pane can
-answer, and a second caption for a fact already on screen. Wording, ordering within a card and
-exact copy differ in more places than are listed here, because the mock is a static page with
-hand-written sample text and the pane writes its words from the answer. Anyone checking this
-pane against the mock should read the list as "these are on purpose and here is why", not as
-"everything else is identical".
+1. **"Most paying in 8 weeks" is drawn only when it is earned.** The tile needs the verified
+   paying count for each of the last 57 UTC days, which `GET /api/ops/growth` sends as
+   `payingSubscribers.daily`. It is drawn when the last of those days is **strictly** higher than
+   each of the 56 days before it, and the tile prints that day's count. The live
+   `payingSubscribers.current` count is read at request time, is not one of the 57 snapshots, and
+   neither decides the record nor appears on the tile. In no other case is it drawn: a tie, a
+   count that was beaten once, one day
+   nobody counted, today unread, fewer than 57 days, an older backend that sends no `daily`, a
+   read that fails and a route that is not deployed yet all leave the tile out, and nothing takes
+   its place. Nothing is approximated from the weekly samples. The tile has no line under its
+   label, as in the mock. The strip draws the tiles that are earned, in the mock's order (best
+   mobile day, most paying, more AI runs), so it can be three wide, two, one, or absent. The
+   growth read is not one of the reads the page stands on, so its failure hides this one tile and
+   says nothing.
+2. **The health line has a state the mock does not.** "No alert destination set" is drawn when
+   nothing is in a position to notice, before "No critical issues" can be claimed. The order is
+   critical, capped, rules unread ("Checks unread"), untrusted, no destination, then none. Only
+   the last of those carries the check-coverage line beside it.
+3. **Health is a pulse glyph and Money is a coin**, where the mock draws a heart and a database.
+   The brand mark is the existing arrow glyph rather than the mock's cyan dot.
+4. **No drawer.** The phone navigation is the bottom bar. Growth, Aria AI and Health's other
+   pages each carry a row of sibling pages under the title, because five destinations hold twelve
+   pages. Health's own page does not: its cards link to the others.
+5. **The rail foot is a plain avatar and a first name, with no caret.** The account menu is in the
+   top bar, which is also where the tour's entries moved to; the account button is a rounded
+   rectangle around the round avatar.
+6. **The AI bar is drawn from counts and prints no percentage**, and is hidden on the phone. The
+   "Happening now" notches are tally ticks, not a gauge.
+7. **The people delta is an absolute difference**, not a rate, so an absent comparison is shown as
+   absent rather than as a percentage of nothing.
+8. **A problem row's owner is "Someone is on it"** with a generic glyph: the session layer masks
+   `acknowledgedByEmail`, so a name is not available to draw.
+9. **On the phone the "Last 24h" line is separate from "24 / 25 worked"**, and the Cloud spend tile
+   hides the daily average and its link.
+10. **The top bar's sub is the date and "Updated HH:MM UTC"**, drawn from the summary's
+    `generatedAt`, not the registry's question. The question stays in the registry for the tour.
+    Growth and Health do the same with a date alone (`datedHead`). **Problems and Human review**
+    draw their title with no line beneath it (`plainHead`), because a question the title already
+    asks is the page saying the same thing twice. A pane with neither flag keeps the registry's
+    question under its title; the mock does not say otherwise for those, so they are untouched.
+11. **Dark is the default whatever the operating system prefers.** A stored light choice wins.
+    `--cyan` moved from `#22d3ee` to `#00e5ff`, the heaviest font weight from 650 to 640, and
+    the dark `--emerald-ink` and `--rose-ink` one step lighter.
+12. **The tour dropped two Overview steps**, "App version" and "Not drawn here", because the
+    page no longer draws what they explained.
 
-1. **No App, Range or Environment control.** The registry gives Overview none, and the filter bar
-   states the absence where they would have been. `/api/ops/summary` takes no parameter and
-   reports the environment it answered for; a control that changes nothing is worse than no
-   control, because the selection sits in the bar looking applied.
-2. **No budget bar on the cost tile.** Nothing in the platform records a cloud budget. The route
-   marks the figure `basis: 'spend'` and names the gap in `omissions`, and the pane prints the
-   omission with its reason. An empty track reads as a budget with nothing spent against it and
-   a full one as a budget already gone.
-3. **No month-end forecast**, for the same reason: only billed usage to date is stored.
-4. **No sparkline in the tiles.** The activity series exists for active people only. A sparkline on
-   three tiles out of four, with one of them drawn from a different shape, invites a comparison
-   between lines that are not comparable.
-5. **No severity stack bar in the ribbon.** The chips beside it already carry each count with its
-   own glyph and word; the bar is the same fact a second time, in colour.
-6. **The mock's explanatory captions are not reproduced.** "Not the sum of the two apps", the
-   omissions footer, and the cost tile's sentence about `basis` each restate something the figure,
-   the pill or the omissions card already says. The mocks encode one fact per slot, and that rule
-   is what took the approved set from 7,240 words to 4,842.
-
-7. **Five more things the mock draws are absent, all for reason (2) above — no source.** They
-   are listed separately because they are structural, not wording, and a reader diffing the pane
-   against the mock hits them first:
-   - the hero service-health chips (`Main backend 99.98%`, `Aria AI 99.94%`, `Plan builder`,
-     `Database 3ms`). No uptime or latency series is stored per component; `/api/ops/summary`
-     answers for the platform, not for four named services.
-   - the AI-runs quality figures (`98.6% finished cleanly`, `Slowest 5% took 8.4s`). The route
-     returns a run count and its previous-window count, and no outcome or duration distribution.
-   - the version tile's `Adoption 73%` and `Crash free 99.7%` meters. Neither is recorded; a
-     meter drawn against a denominator nothing stores is the budget-bar problem again.
-   - `Auto refresh · 60s`. Nothing here polls, and a label claiming a refresh that does not
-     happen is worse than a page you know is a snapshot.
-
-The same card also carries two pane-held entries. **What Aria has been doing** has no route
-field for per-request-type requests, reliability, latency and cost; `/api/ops/summary` returns
-platform totals only, so it cannot split the approved table into rows. **Where the money goes**
-is drawn on Cloud costs by category and resource group; Overview has no smaller spend-breakdown
-field to place beside its live operating summary. API-declared omissions are still deduplicated
-against these entries by stable omission key, so if the route starts naming either gap the pane
-does not print it twice.
-
-Everything else the omissions card shows comes **from the answer**, never from a list in the
-client, so a figure that gains a source drops off the card without a code change here.
+Everything the mock draws that nothing behind the page can answer is simply absent rather than
+faked: no service-health chips per component, no uptime, no latency percentiles, no adoption or
+crash-free meters, no auto-refresh. Nothing here polls.
 
 ### App releases on v2: where the pane departs from the mock
 
@@ -1519,7 +1704,7 @@ client, so a figure that gains a source drops off the card without a code change
 pane follows its structure — the four-rung pipeline, the version-share band, the store card with
 its age attached, the health comparison — and the rules its README calls normative.
 
-As with Overview above, this is **not a complete diff** and does not claim to be. It names the
+As with Today above, this is **not a complete diff** and does not claim to be. It names the
 departures that carry a decision.
 
 The pane's one claim comes first, because most of the list follows from it. A version sitting at
@@ -1583,77 +1768,80 @@ where the mock reads its own sample text:
   was never connected, or polled and refused, makes the same empty ladder mean nothing at all,
   and the headline says which of the three it is.
 
-`assets/pane-releases-v2.css` carries this pane's own shapes. Two rules in it are scoped
-overrides of shared stylesheets that this change is not allowed to edit; both name
-`Stadiora/Aria#10397`, which is filed to move them.
+`assets/pane-releases-v2.css` carries this pane's own shapes. It no longer carries its own copies
+of the hero-chips row and the filter note's wrapping: `aria.css` and `shell-pane-v2.css` do that
+for every pane (`Stadiora/Aria#10397`), and `scripts/ops-hero-narrow.test.mjs` measures the hero on
+this page.
 
 ### Look up a user on v2: where the pane departs from the mock
 
-`docs/mocks/ops-dashboard-v2/users.html` in the Aria monorepo is the approved design. The pane
-follows its structure — the lookup panel, the match list, the account card, the reveal card, the
-activity table, subscription and devices, the access record, the danger zone.
+The approved design is the Look up a user screen in the R54 set, `U-desktop`. The pane follows
+its structure and its colours: one search strip, a result head naming the account, then flat
+cards for the account, the subscription, the devices, the recent activity and the access history.
+It is drawn on the same tokens as Today, with no custom property of its own. The mock is a still
+picture with hand-written sample text and the pane writes its words from the answers, so wording
+and exact dates differ in more places than are listed here. The list is the departures that carry
+a decision.
 
-As above, this is **not a complete diff**. It names the departures that carry a decision.
+Six promises are made to the athlete on this pane, and each is a mechanism rather than only a
+sentence. They are the constraint every departure below is measured against: personal fields are
+hidden for every role including the owner until a reveal is recorded; a reveal is owner only and
+needs a written reason; it is recorded by field name, never by value; the athlete can see that it
+happened and who did it; the record outlives the reveal and a reveal cannot erase one; and
+request and reply content is not shown here at any role. The one sentence on the page,
+"Owner only · Reason required · Logged", sits under the Account card, and
+`scripts/ops-users-v2.test.mjs` asserts the mechanism behind each word and not the sentence.
 
-Six promises are made to the athlete on this pane, and each is a sentence on screen rather than
-a property of the code. They are the constraint every departure below is measured against:
-personal fields are hidden for every role including the owner until a reveal is recorded; a
-reveal is owner only and needs a written reason; it is recorded by field name, never by value;
-the athlete can see that it happened and who did it; the record outlives the reveal and a reveal
-cannot erase one; and request and reply content is not shown here at any role.
-`assets/pane-users.js` names where each one is drawn, and `scripts/ops-users-v2.test.mjs`
-asserts the sentence and the mechanism behind it separately, because a sentence that outlives
-the thing it describes is the worse of the two failures.
-
-1. **The drawer is gone.** The mock holds the fuller field list, the devices, the billing record
-   and the access record behind a "Full record" button with four tabs. They are bands on the page
-   now. The access record is the one thing on this pane that makes the rest of it defensible, and
-   a promise the athlete is given should not be one click further away than the reveal it covers.
-2. **The danger zone is stated and not drawn as controls.** The mock carries account actions
-   behind re-authentication with live buttons. `GET`/`POST /api/ops/users/*` is unchanged by this
-   remodel and answers no action route, so the pane names each action the response reports, keeps
-   "Re-authentication required" on the head, and draws no button. A control that cannot succeed
-   is the filter problem in another costume; hiding the band would only make people ask whether
-   the actions exist.
-3. **The privilege strip is in the pane body, not the filter bar.** The mock puts "Owner",
-   "Personal fields hidden until revealed" and "Every reveal is visible to the athlete" among the
-   filters. `assets/pane-registry.js` is the one table both shells read and is not this change's
-   to edit; it gives this pane a scope control and no room for three pills. Two of the six
-   promises are carried there, so they went into the pane rather than nowhere.
-4. **No support-context card.** The mock shows an open ticket with its subject, its state, its
-   age and the run behind it. `supportActions.available[]` is what the contract carries and it is
-   a list of action names; nothing in the response holds a ticket. Drawing the card would also
-   put a request's subject line on a pane whose sixth promise is that request content is not
-   shown here.
-5. **No consent card.** Four consent rows with their grant dates are the clearest thing in the
-   mock and there is no field behind any of them: the detail response carries state, tier,
-   memberSince, summary, record, activity, devices, billing, access and supportActions, and
-   nothing about consent. A consent grid invented on the page is worse than none, because it
-   would be read as the record.
-6. **The mock's "Not granted means not collected" is dropped, and nothing on this pane replaces
-   it.** It belongs to the card in 5 that has no source, and the fact it carries has no home
-   here: it is a statement about **consent** — nothing was collected, so there is nothing behind
-   the mask to unlock — and on this pane a mask is the opposite, a value the owner *can* unlock
-   with a recorded reason. The account card's foot says that
-   plainly, "Hidden for every role, including this one, until a reveal is recorded", and reading
-   it as the mock's sentence in a new place would get it backwards. Nothing replaces the mock's
-   sentence, because the pane has no consent input to state it from: the API tells this pane
-   whether a field can be *shown*, never whether it was collected. Both notes it prints are
-   about showability — `neverShownNote` for a field that is never shown here at all
-   (health readings and any field the API marks `reveal: 'never'`)
-   and `unavailableNote` for one that cannot be revealed right now. Neither claims a
-   value does or does not exist behind the mask, and the pane does not author that claim.
-7. **The mock's `why` blocks are not reproduced.** They argue for the design rather than state a
-   fact about the account, and the mocks' own rule is one fact per slot. What they carried that
-   is a fact is on screen: the reveal card says what is recorded, the access band says how long
-   it is kept, the activity card says what is not shown.
-8. **No "Recently looked up" row.** This one is a privacy decision and not an editorial one. The
-   mock keeps the coded references this browser has opened and offers them back as shortcuts;
-   the pane keeps none, in any store, for any length of time. A list of the accounts an
-   administrator has recently opened is a small standing record of who was looked at, sitting on
-   the device rather than in the access record where the athlete can see it — and the access
-   record is the thing that makes the rest of this pane defensible. Typing the reference again
-   costs a few seconds and leaves the only copy in the place that is auditable.
+1. **The rail highlights nothing.** The mock marks Today. Look up a user is a search, not a
+   destination, so its registry entry has `destination: null` and no rail item or tab carries
+   `aria-current` while it is open.
+2. **The App filter is one level deeper.** The mock's shell bar carries no App control, and a
+   lookup reads one account. App, State and Tier sit in a "Filters" disclosure under the search
+   strip, and the link says how many are narrowed ("Filters · 2"). They are sent with the lookup
+   exactly as before. Changing one clears any open reveal and asks for the search again rather
+   than re-running it, because a lookup is audited. Only where the App control is DRAWN moved:
+   the registry entry says `scope: true, scopeInPane: true`, so the shell still reads `?scope=`
+   (`/ops/users.html?scope=coaches` searches Coaches, as it does on main), writes a pick back
+   to the address through `setScope`, and carries the App on every link to this pane
+   (`paneHref('users')`). The account and the reason are never put in the address.
+3. **A single match opens itself.** The mock's "Matches" card is drawn only when the lookup
+   returns more than one account, and nothing is selected until you pick one. The picker marks
+   the choice four ways: a wash, `aria-current`, `aria-pressed` and the word "Selected". The one
+   exception is a result whose `matchCount` is larger than the rows sent: that draws the card
+   for a single row as well, with "1 of 9 accounts shown" and the warning, because the
+   contradiction does not depend on whether there is anything to pick. The account is still
+   opened. The reason typed at Search travels on the opened account's request
+   (`GET /api/ops/users/{reference}?reason=`), whether the account was opened for you or picked.
+4. **The avatar is one letter from the API's own mask, or a person glyph.** The mock shows two
+   initials. Initials of a real name would need the real name, and this pane never derives
+   anything from a value the API masked; the letter is drawn only when the Name field's own
+   mask carries one, and never when it is plain, absent or not a letter.
+5. **Reveal is a text link at the end of the row.** It asks for a reason in place, then shows the
+   value with "Hides in 60 seconds · Logged", the time taken from the server's expiry, and says
+   "(page limit)" when the API sent none and the pane applied its own ceiling. A response with no
+   confirmed record says "No record confirmed" instead of "Logged". A role that cannot reveal sees
+   a disabled link and "Owner action".
+6. **Fields the mock does not show sit behind "More".** Account type, minor, guardian email with
+   its own Reveal, and any other field the API sends are in a collapsed list on the Account card,
+   under the same reveal rules.
+7. **Health data and fields the API says are never shown have no row at all.** The mock has no
+   such rows, and a control or a note for a value that cannot be shown tells an operator it is
+   within reach.
+8. **The mock's danger zone, "reveal rules" card, "on the record" banner and footers are
+   dropped.** The operations API answers no account-action route, so a control would be a
+   promise it cannot keep, and the Access history already shows what is on the record. A lookup
+   that wrote no access record is still said, once, as a warning above the result.
+9. **The Who column shows the administrator as the API sent it,** not a first name, and Recent
+   activity labels link only when the API gave a reference with a same-origin address.
+10. **No phone glyph in Devices, no "2 min" in the Account line,** and the date under the title is
+    the real UTC date, not the mock's.
+11. **The tour has no Matches or danger-zone step.** The Matches card exists only with several
+    matches, and the tour's coverage rule needs every anchor drawn after one lookup.
+12. **No "Recently looked up" row.** This is a privacy decision, not an editorial one. The mock
+    keeps the references this browser has opened; the pane keeps none, in any store. A list of
+    the accounts an administrator has recently opened is a small standing record of who was
+    looked at, sitting on the device rather than in the access record where the athlete can see
+    it.
 
 Two additions the mock does not have, both because the pane reads a live answer where the mock
 reads its own sample text:
@@ -1788,12 +1976,72 @@ departures that carry a decision.
    a lookup, so a live read and a deleted field cannot end up on the same fallback branch.
 
 `assets/pane-jobs-live-v2.css` carries this pane's own shapes.
+### Health on v2: where the page departs from the mock
+
+The approved design is the Health pair in the R54 set, `H-desktop` and `H-phone`. `alerts.html` is
+the destination's home and answers one question, "is anything wrong, and is Aria keeping up?",
+from six reads: the problems, the alert rules, the job queue, the last 24 hours of runs, the
+cloud-cost feed's age and, for owners and operators only, the Community safety queue. The depth moved out: the old Problems page is `problems.html` (the pane id
+`problems`, `pane-alerts.js`), unchanged, and Happening now and What happened stay as they were.
+A link from before the move, `alerts.html?range=open`, `7d` or `30d` (the window was the only thing
+Problems took from its address), is handed on to `problems.html` with that window before the shell
+asks for a session or Health reads anything (`legacy` in `pane-registry.js`, followed by
+`shell-pane-v2.js`); a bare `alerts.html`, or one that names only what Problems never read
+(`scope`, `env`, `severity`, `category`), is Health.
+Each card on Health is a doorway to the page that owns the depth. The status line, the retry
+control and the problem rows are not Health's: `pane-status.js` draws them for Today and Health
+both, so the two cannot say different things about the same read. The list is the departures that
+carry a decision, and wording and dates differ in more places than are listed.
+
+1. **The owner of a problem is "Someone is on it" or "Nobody on it"**, with a person glyph. The
+   session layer masks `acknowledgedByEmail`, so the mock's "Anthony", its avatar and its separate
+   "Acknowledged" word cannot be drawn. The since-date carries the hour here and not on Today.
+2. **No sub-navigation row, no footer.** Health's cards link to Happening now, What happened and
+   Problems, and each of those draws the row back. The mock's footer is not drawn.
+3. **The status line's right side counts the queue.** It reads "N running now" or "Nothing
+   running" from the job counts rather than the mock's "Live · 09:00 UTC". "Updated HH:MM UTC" is
+   beside the date in the page head, taken from the read and not from the clock.
+4. **The status line says when checks are not reporting**, as Today's does, which the mock has no
+   place for.
+5. **The Checks card never says the system is healthy.** It says "N of M checks reporting" and
+   adds a line only for checks gone stale. It does not say a second time how many are not
+   reporting: the count says it, and so does the status line, in the same plain words ("2 checks
+   not reporting"). Its rows are Last checked, Job
+   recorder and Billing feed; a row draws a dot only for a bad or a recorded state. On a phone only
+   Last checked and a row that is wrong or unread are drawn. The billing feed is behind past twice
+   its own `publishLagHours` (8 hours when none is sent), and "Not read" when `/api/ops/costs`
+   fails, which takes that row and nothing else with it.
+6. **A count the queue did not send is a dash, never a zero**, and a stuck or abandoned count
+   reads "N+" when the queue answered with only its working set. A queued job says "Queued" and
+   draws no bar and no 0%. A typical time is printed only over a measured base and names the base.
+   Worked over attempted leaves cancellations out and counts them beside it. A day where nothing
+   worked and nothing failed says "No runs finished" and still counts its cancellations, with no bar.
+   The failed count is drawn in the problem colour only when it is above zero (`.day-fig.is-failed.is-hot`
+   in `pane-health-v2.css`); a zero is a number, not news.
+   A day that was not
+   fully recorded prints words and no numeral.
+7. **Abandoned is a fourth count only when it is above zero on a phone**, and the cyan dot after
+   "Happening now" is not drawn: the title carries the pulse glyph, as the Checks title carries a
+   chart glyph. The Checks card on a phone is a small card with a title, not one compact row.
+8. **Health has one compact safety row, and the queue stays on Problems.** The full Community
+   safety queue, with its language switch and its evidence, is at the top of `problems.html`
+   (`pane-ugc.js` listens for the pane id `problems`), as it was before this page was rebuilt.
+   Health draws one row in the problem-row shape when reports are pending, for owners and
+   operators only: "3 safety reports to review", the time the oldest is due, and Review, which
+   opens the queue. It is amber while every deadline is ahead and red once one has passed or a
+   report has no deadline. Nothing is drawn with no pending report, and a role that cannot see the
+   queue is never sent the read. A read that failed draws "Couldn't load safety reports" and Try
+   again in the same row; it is never silence. The row is English only, because the language
+   switch belongs to the queue.
+9. **The capabilities the old page had are on Problems:** take on, close, details, the rules
+   table, the closed list, the routing card and the filters. None is dropped.
+
 ### Problems on v2: where the pane departs from the mock
 
 `docs/mocks/ops-dashboard-v2/alerts.html` in the Aria monorepo is the approved design. The pane
 follows its structure, its drill-down paths and the rules its README calls normative.
 
-As with Overview, the list below is **not a complete diff against the mock**. It names the
+As with Today, the list below is **not a complete diff against the mock**. It names the
 departures that carry a decision. Wording and ordering differ in more places than are listed,
 because the mock is a static page with hand-written sample text and the pane writes its words
 from the answer.
@@ -1805,8 +2053,8 @@ from the answer.
    drawer also lived in `operate.css`, which a v2 page could not load and which has since been
    deleted outright.
 2. **No meter on a problem card.** The answer carries an observed value and a threshold and no
-   scale to put them on. A bar between two numbers with no axis is the budget-bar problem from
-   Overview in another shape.
+   scale to put them on. A bar between two numbers with no axis is a bar against a target nothing
+   records, the same mistake as a budget bar on Today.
 3. **No "right now" column in the rules table.** `GET /api/ops/alerts/rules` sends each rule's
    threshold and the verdict of its last evaluation, and no current reading. The table's foot
    says that rather than leaving a reader to wonder where the column went.
@@ -1857,22 +2105,159 @@ its own `:focus-visible` rule sets. A box that loses its rule, or gains one, is 
 
 ```claims id=table-focus-rings
 pane-alerts-v2.css .scrollx = outline-offset: -2px
-pane-analytics-v2.css .u-scroll = (no rule of its own; aria.css's ring, outline-offset: 2px; outline: 2px solid var(--cyan-ink))
-pane-evaluations-v2.css .tbl-wrap = outline-offset: -2px
+pane-alerts-v2.css .ugc-preview = outline-offset: -2px
 pane-jobs-live-v2.css .u-scroll = outline-offset: -2px
 pane-releases-v2.css .tbl-scroll = border-radius: 0; outline-offset: -2px
 pane-run-history-v2.css .rh-content-region = outline-offset: -2px
 pane-run-history-v2.css .tbl-wrap = outline-offset: -2px
 pane-settings-v2.css .tbl-wrap = outline-offset: -2px
-pane-spend-v2.css .sp-scroll = (no rule of its own; aria.css's ring, outline-offset: 2px; outline: 2px solid var(--cyan-ink))
-pane-users-v2.css .tbl-wrap = (no rule of its own; aria.css's ring, outline-offset: 2px; outline: 2px solid var(--cyan-ink))
+pane-usage-v2.css .u-scroll = (no rule of its own; aria.css's ring, outline-offset: 2px; outline: 2px solid var(--cyan-ink))
 pane-wearables-v2.css .u-scroll = outline-offset: -2px
 ```
 
-### People and usage on v2: where the pane departs from the mock
+### Growth on v2: where the pane departs from the mock
+
+The approved design is `G-desktop` in the R54 set. The page follows its structure, its order and
+its colours: one hero with the platform's active people and the two apps' daily lines, the app
+rows beneath, and three cards for feature use, signups coming back, and the app releases. The
+mock is a still picture with hand-written sample text and the page writes its words from the
+answers, so wording and exact dates differ in more places than are listed. The list is the
+departures that carry a decision, read as "these are on purpose and here is why".
+
+Growth reads five things, each its own read so one being down takes only its own sections:
+`GET /api/ops/summary` for the headline, `GET /api/ops/usage` for the last seven whole UTC days
+(the lines, the app rows and feature use) and again for thirty (the signup weeks),
+`GET /api/ops/releases` for the store state, and `GET /api/ops/growth` for Momentum. The first
+four are what the page stands on; the fifth is optional, and one that is down or not deployed
+yet leaves out Momentum and nothing else.
+
+1. **Momentum (new accounts, paying) is a card the page draws when its route answers.** It sits
+   beside the hero and reads two tiles from `GET /api/ops/growth`: new accounts over the last
+   seven whole UTC days and the paying subscribers now, each with the change against the week
+   before as an absolute difference (`+4 vs last week`). A week before the route could not count
+   is "No comparison yet", never "no change" and never zero. A count the route did not send is no
+   tile, and with neither tile there is no card, and the row it sat in gives its room back.
+   Before the route is deployed, or if it fails, the card is absent rather than drawn empty, with
+   no error and no Try again. It never reads `payingSubscribers.daily`, so an older backend that
+   does not send it still draws both tiles. New accounts count the accounts that still exist, so
+   one that was deleted is not counted; the card's info tip says so. The mock's deltas carry no
+   arrow and these keep the shared up-arrow icon.
+2. **No store logos and no "Run with Aria" line.** Neither is in the payload, and an initial in a
+   tile stands where a logo would.
+3. **No footers.** The mock's "Activity: Mobile + Coaches Web" and "Updated 09:00 UTC" are not
+   drawn. Freshness is said where it is not fresh: the daily lines say when the nightly recount
+   last ran once it is a day and a half old, and the releases card says the stores were last
+   checked once the reading is over six hours old.
+4. **The seven days are named beside the date**, in the top bar, rather than at the far right.
+   There is **no filter bar**: the headline is the platform's own distinct count, which no app
+   scope or range can move, and a bar offering a window the page then ignored is the failure the
+   registry exists to prevent. The scope, range and environment controls are on **Usage detail**,
+   and a link that still carries `scope`, `range` or `env` is sent there with the query intact
+   and reads nothing on the way.
+5. **The sub-navigation is drawn** (Growth, App releases, Usage detail), as it is for every
+   destination holding more than one page.
+6. **The chart's last-day marker is round, not square, and there are no vertical gridlines.** The
+   change line carries the shared up-arrow icon rather than the mock's own.
+7. **The change is people, not a percentage**: `+12 vs last week` is an absolute difference
+   between two distinct counts, and the two apps' counts are never added to make it.
+8. **A day with no reading is a gap, never a zero.** The line breaks there and the day is named
+   under the chart, or counted once there are more than three. "Week high" is printed only when
+   every day has a reading and one day is strictly the highest. A second line is drawn only on
+   the same days as the first, and is named in the legend only when it is drawn.
+9. **Feature use and Coming back print people, not percentages**, with no proportion bars. A
+   signup week not yet old enough to be read is a dash with a screen-reader word, and the card's
+   footer says what the dash means only when one is drawn.
+10. **App releases shows the production track only**, in the store's own state as a word, and
+    says "Not reported" for a state it has no word for rather than guessing.
+11. **No body text under 14px and no tap target under 44px.** The shell's tip bubble and note are
+    raised to 14px inside this page. The chart's tick and value labels keep the shell's size, as
+    they do on Today.
+12. **The first feature group's heading is the same size as the second's**; the mock sets them
+    apart.
+13. **Counts are drawn below the reporting floor.** The route answers `insufficient` under 50
+    active people, and that floor is about rates over people. Every count still arrives with it,
+    so the headline, the lines, the app rows, feature use and the signup weeks are drawn from
+    `ready` and `insufficient` alike. Nothing on the page is a share of people, so nothing needs
+    withholding; `not_reporting` and any state the page does not know stay words, not figures.
+    Aria has fewer than 50 active people, so `insufficient` is the answer it really gets, and
+    the stub's default is that shape (a floor of 50, the route's own sentence, every count
+    present) rather than a `ready` answer over a lowered floor.
+14. **Sessions are "not reported" for a window with no stored days, and the days are named when
+    they cover only part of the week.** The people are read live and the sessions are summed from
+    the nightly rollups, so a window nothing has been rolled up for has people and no sessions
+    reading; the route's zero for it is not a measurement. Both reads come from the shell's
+    `usageWindow`, the same one Usage detail makes of the same answer.
+15. **"Coverage" is "reporting", and the opt-in caption is the info tip.** The mock's "94%
+    coverage" reads "94% reporting" (the share of an app's sessions that report feature use), and
+    a week too early to tell reads "too early to tell" rather than "not yet aged".
+
+Growth reuses what Today drew for itself, which now lives in `shell-pane-v2.js` so every pane
+shares one copy: the date helpers (`dates`), the trend chart (`trendChart`), the change line
+(`delta`), the info tip (`tip`), the per-section retry (`sections`) and the reading of a usage
+window (`usageWindow`, which Usage detail now calls too). Today's own screenshots are
+byte-identical after the move.
+
+### Schools on v2: where the pane departs from the mock
+
+The approved design for Stadiora/Aria#19198 is the source: a list, a school's own page, and a
+form that creates a school. One page, `schools.html`, serves all three
+and picks by the query string: none is the list, `?school=<id>` is one school, `?new=1` is the
+form. The id must be a plain positive integer that fits the column, so a typed address cannot put
+anything else into a request path.
+
+What the pane does that the mock could only draw:
+
+- **Publishing is a person's word, and says so.** The publish dialog has a checkbox the operator
+  has to tick ("I confirmed this school has a signed agreement with Stadiora") before the button
+  works. The one plain line on the page says Aria does not check contract or billing terms. The
+  write is a PATCH carrying the version shown in the dialog as `expectedVersion`; a `409` means
+  somebody else changed the school first, and the pane tells the operator to reload it. After
+  adding an administrator, detail write controls are disabled until the refreshed detail arrives.
+- **A school is always created unpublished.** The create request carries `published: false` and an
+  empty welcome text in all three languages; only an Ops Owner or Operator can publish it
+  afterwards. If a create might have gone through, the form locks the details. While the form
+  stays open, retry sends the original body with the original `requestId`, even if a later
+  replay is refused. If the first attempt gets a validation refusal, the operator can correct
+  the details and retry with a new key.
+- **An unsure outcome says it is unsure.** A write that ends in a network failure, a `5xx` or an
+  unreadable success response is reported as "we could not confirm", never as a failure or a success.
+  For a detail write the pane offers a reload; for create it offers the original retry and a link
+  to the list.
+- **School refusals are written here.** The schools router's own refusals carry a code and no
+  message, so the pane chooses the copy. A `422` colour refusal
+  also carries `failures`, each with a `field`, a `reason` and a `suggestedColor`; `api.js`
+  keeps that list (`OpsApiError.failures`) and the form offers the suggested colour in one press.
+  A `403` with `SCHOOL_ADMINISTRATOR_INELIGIBLE` (the account is not an adult coach with working
+  sign-in) is about the account, not the operator's session, so Add administrator and New school
+  both read it before the generic `403` branch. Each shows "This account can't be a school
+  administrator. Choose an active coach account for someone 18 or older." beside the account
+  finder and clears the chosen account. On New school the line is tied to the account input
+  (`aria-describedby`, `aria-invalid`) before focus returns to it, the way every other field error
+  is, so a screen reader reads it on arrival; typing or choosing an account clears it. Nothing was created or granted, so a create after that is a
+  new request; the uncertain-create replay rule above is unchanged.
+- **Crests are fetched, not linked.** The logo route needs the staff token, so an `<img src>`
+  cannot reach it. The pane reads it as a blob (png, jpeg or webp, at most 2 MB, four at a time),
+  shows it from a `data:` URL, and falls back to the school's initials on a colour when there is
+  no logo or the read fails. CSP allows `img-src 'self' data:`.
+- **No style attributes.** A school's colour reaches the page through a CSS custom property set
+  from script (`--crest-bg`, `--swatch`).
+- **Viewers read only.** A viewer sees the list and each school, with an explanation in place of
+  the write controls. The server still decides; hiding is a courtesy.
+- **The administrator finder** uses `POST /api/ops/users/lookup`, the same reasoned lookup Look up
+  a user uses, including its error guidance, and attaches the account with `PUT` on the school's
+  administrator. More than one match is listed as radio options, and only the one picked is attached.
+- **The link for the administrator** points at the branding page of coaches-web, on
+  `https://app.stadiora.com`, with `institutionId` in the query. That origin is an assumption
+  taken from the coaches-web default; nothing in this repository verifies it.
+
+Not in the mock, added because the build needed it: the "Schools whose name contains yours" card
+on the form (the server search is a substring match, not a fuzzy one, so the card does not claim
+more), and the "Show more" button, which follows the server's `nextOffset`.
+
+### Usage detail on v2: where the pane departs from the mock
 
 `docs/mocks/ops-dashboard-v2/analytics.html` in the Aria monorepo is the approved design.
-`ops/analytics.html` follows its structure and the rules its README calls normative, and reads
+`ops/usage.html` follows its structure and the rules its README calls normative, and reads
 `GET /api/ops/usage` unchanged: this is a surface remodel, and no field moved to make it.
 
 The list below is **not a complete diff against the mock**. It names the departures that carry a
@@ -1901,14 +2286,14 @@ answer.
    pixels on a phone. The picture keeps an accessible name that states what the lines are of and
    the window they cover, then, for each line, how many of the window's days have a reading, its
    low and high — or that it is flat — and its last reading. A line with no reading at all says
-   that instead. (`chartName` and `seriesSentence` in `ops/assets/pane-analytics.js`; the
-   sentences are pinned in `scripts/ops-analytics-v2.test.mjs`.)
+   that instead. (`chartName` and `seriesSentence` in `ops/assets/pane-usage.js`; the
+   sentences are pinned in `scripts/ops-usage-v2.test.mjs`.)
 6. **No Custom range**, which is the registry's decision, recorded in the comment above the
    entry in `assets/pane-registry.js`: the bar carries a range name and no bounds, so a custom
    window reaches the usage API with no start and no end, and that route answers over the widest
    window retention allows rather than refusing it. The figures would be confident and for a
    window nobody chose. Nothing states this **on screen** — `shell-pane-v2.js` renders
-   `pane.filterNote` where a missing control would have been, and the `analytics` entry sets
+   `pane.filterNote` where a missing control would have been, and the `usage` entry sets
    none, unlike `spend`, which sets `scopeNote`. The absence is a decision about the bar, and the
    bar belongs to a file this pane may not edit; adding the note is `Stadiora/Aria#10449`.
 7. **The retention grid has no legend.** Every cell prints its own percentage, so a key mapping
@@ -1933,7 +2318,7 @@ answer.
    - `features.coverageNote` was the feature card's footer, twenty words carrying that same
      coverage figure a third time. The method survives as nine: *Only seen on app versions that
      report feature use.* The number does not. This one is **read**, unlike the rest of the
-     list: `assets/pane-analytics.js` tests the field and draws its own nine words when the route
+     list: `assets/pane-usage.js` tests the field and draws its own nine words when the route
      sent it, so what is dropped is the route's wording and its figure, not the field.
    - `features.note` and `features.hint` both say the shares are of each app's own active people.
      The card head prints `hint`, seven words; `note` is two sentences of the same thing.
@@ -2020,10 +2405,21 @@ answer.
     versions that report feature use*, telling the operator the shares are undercounted without
     the magnitude. `coveragePill` now draws in the one-app state block as well as in a column,
     which is one printing on every answer that carries a figure. Round 8 finding.
+17. **An answer under the 50-person floor is the page when it carries the apps.** The route
+    answers `insufficient` for a window under 50 active people, which is Aria today, and still
+    sends every count: the floor is about rates over people. The pane draws the counts (active
+    people, sessions, the people who opened each feature as "N people", and the people from each
+    signup group who came back in each later week, with a week the group has not reached still
+    named as not reached rather than counted), withholds every share and every shade
+    with the floor's own sentence beside it, and says once, under "Who is using Aria", the route's
+    own words for why there are no shares ("41 people were active in the last 30 days, which is
+    under the 50 we report rates from."). Only an `insufficient` answer with no apps in it is the
+    card that says there is not enough to report, with its offer of the widest window, as Growth
+    already draws its counts under the floor. `not_reporting` is unchanged.
 
 Two invariants on this pane are held by its own `node:test` file and by measurement in review,
 not by a repo guard. Since [Stadiora/Aria#10492](https://github.com/Stadiora/Aria/issues/10492)
-`scripts/check-ops-narrow-overflow.mjs` does render `ops/analytics.html`, at each width in the
+`scripts/check-ops-narrow-overflow.mjs` does render `ops/usage.html`, at each width in the
 `guard-constants` block below, in both themes — but with an empty `/api/ops/usage` envelope, so what it lays out is this pane's
 no-data card and not a populated pane. Since
 [Stadiora/Aria#10462](https://github.com/Stadiora/Aria/issues/10462)
@@ -2033,9 +2429,9 @@ envelope as well, and says so in its own docblock, so that sweep also toggles th
 rather than a populated pane. What it holds there is that the toggled page equals a fresh load
 of itself, which is not one of this pane's two invariants either.
 
-### Where this pane departs from the shared page furniture
+### Where Usage detail departs from the shared page furniture
 
-`assets/pane-analytics-v2.css` carries this pane's own shapes. One rule in it resets a shared
+`assets/pane-usage-v2.css` carries this pane's own shapes. One rule in it resets a shared
 one rather than adding to it: `.u-vers th[scope="row"]` drops the whole `.tbl th` treatment,
 because a row heading here carries a value rather than a column name and `aria.css`'s 9.5px
 uppercase letter-spaced `--ink-3` turns `Coaches Web version not reported` into shouted small
@@ -2043,67 +2439,69 @@ print. It also sets `overflow-wrap: anywhere`, which is about `app_version` bein
 free-text column: `Mobile 1.4.2+0a1b2c3d4e5f6a7b8c9d0e1f` holds one break opportunity, and the
 version token alone otherwise sets the column's minimum width and takes the page sideways.
 
-### Cloud costs on v2: where the pane departs from the mock
+### Money: where the pane departs from the mock
 
-`docs/mocks/ops-dashboard-v2/spend.html` in the Aria monorepo is the approved design.
-`ops/spend.html` follows its structure and the rules its README calls normative, and reads
-`GET /api/ops/costs` unchanged: this is a surface remodel, and no field moved to make it.
+`ops/spend.html` is the Money destination's page, rebuilt in R54 to the approved desktop mock
+(with its phone and light-theme variants). It keeps the shell and the page
+furniture Today's rebuild put in place, and reads `GET /api/ops/costs` and the optional
+`GET /api/ops/summary` unchanged: this is a surface remodel, and no field moved to make it. The
+registry label is **Money**; the page and its pane are still called `spend` in the code, so the
+URL, the module and the stylesheet keep their names.
 
 The list below is **not a complete diff against the mock**. It names the departures that carry a
 decision.
 
-1. **No budget hero and no budget meter.** The mock's largest object is spend against a budget,
-   with a forecast marker on the same bar. No budget is configured anywhere behind this route
-   and none is in the response, so the bar would have been drawn against a number this codebase
-   invented. What survives is the half that is real: the period total, and the forecast to
-   period end when the period is open.
-2. **No anomalies card and no unit costs strip.** The Problems pane watches unusual service
-   spend with the live `service_cost_anomaly` rule and links those problems back to Cloud costs.
-   What this pane can draw is the cost breakdown by category, resource group, service and day;
-   it does not draw an anomaly list yet. Unit costs are also absent because `unitCosts` is not a
-   field the route sends.
-3. **No per-service category column, so the second card is the table and not a switch state.**
-   The service view's rows carry no category key, so the mock's `Top services` column would
-   have had to be reconstructed by matching a service name against the category view — a join
-   this pane is not the right place to perform and would silently get wrong for any service the
-   two views name differently. Without that column the top-N table and the service grouping are
-   the same rows, so the switch offers the two **allocation** cuts only (category, resource
-   group) and the per-service rows are drawn once, by the table. Offering all three drew two
-   cards with the same title, the same rows and the same reconciliation line.
+1. **The picker offers four windows, not the mock's six.** This month, last month, 3 months and
+   12 months. The pane owns the picker (`select#fPeriod`, `S.paneFilters`) and declares no shell
+   filter, because the shell's own range control would offer windows the route refuses. A month
+   nobody has chosen opens on the newest month that has a bill: when "this month" is still
+   waiting on the export, the pane falls back to last month, and a month somebody **did** choose
+   is never replaced. A waiting month shows its own empty state with a "Show last month" button.
+2. **The previous period is the average line, not a second dashed series.** The mock draws last
+   month's line under this month's. The route's own comparison stretch is a different length
+   whenever the month is open, so the pane draws the one fact that reads the same either way — the
+   daily average, as a dashed line with its label — and prints the comparison as words under the
+   total (`+$X vs Aug 1–19 · 12.7%`), with the dollar figure drawn only when the page can
+   reproduce the route's own percentage from the two totals.
+3. **The bars are exact shares of the bill.** Each is the row's `shareBasisPoints` as a width, so
+   the longest bar is not stretched to fill the track. A row with no amount draws words, not a
+   zero and not a bar.
+4. **The budget and the forecast are stats that appear only when the server has them.** The mock
+   shows a budget block and a refusal sentence for when there is none; the pane draws a figure
+   when the summary route sends a target for the same month, in the target's own currency, and
+   nothing otherwise. Month-end forecast appears for an open month only.
+5. **The anomalies band, the statement card and the footer are not drawn.** The Problems pane
+   watches unusual service spend with the live `service_cost_anomaly` rule. Nothing behind this
+   route produces a statement or a footer.
+6. **The service and resource-group cuts sit behind a switch in the one "Where it goes" card**,
+   one level deeper than the mock's single list. The switch offers only the cuts the answer
+   carries, and keeps focus where the reader left it.
+7. **The chart is this pane's own.** Today's line chart is not extracted into the shell: the two
+   charts differ in what they mark, and a shared one would be a second change in a page this one
+   does not own. The scale is HTML beside the drawing rather than `<text>` inside it, for the
+   reason Usage detail gives, and its top is always above the highest day (0 / 20 / 40 where
+   the mock shows 0 / 15 / 30), so the line never touches the frame. The figure's accessible name
+   carries the range, the lowest, highest and latest day and the daily average.
+8. **Category keys are shown by short names** — Compute, AI & models, Data, CI & build,
+   Platform — and the AI row is the only violet one. `ungrouped` is real, and drawn with its own
+   words (`Unmapped: no category covers these services yet`), because it is inside the sum.
+9. **The header reads "Sun, Nov 1, 2026 / Updated 09:00 UTC" from the answer's own `asOf`**, in
+   UTC, not the mock's local time. It is drawn only for a bill to date or a period waiting on the
+   export; a period with no single bill has no collection to report.
+10. **`7d` and Custom are not offered.** The route refuses an unbounded range with
+    `ops_cost_range_unsupported`, and `pane-registry.js` does not offer `7d`; the picker's four
+    windows are the ones the route answers.
 
-   Each reconciliation line names what it added up — `5 categories`, `3 resource groups`,
-   `5 services` — rather than `N rows`, so two cards on one page never end in the same
-   sentence.
-4. **No Export button.** Nothing behind the pane produces a file.
-5. **`ungrouped` is real, and drawn.** The mock states there is no uncategorised bucket. The
-   route has six category keys and one of them is `ungrouped`, so the pane draws it and marks
-   the row in its own words — `Unmapped: no category covers these services yet`. Drawing zero
-   rows would have been the mock's claim; hiding a non-zero one would have broken the only
-   arithmetic this pane exists to show, because the unmapped row is inside the sum.
-6. **The reconciliation line is a row under the grouping, not a card.** The pane's main claim is
-   that the categories add up to the invoice exactly. It is one line — a glyph, the row count,
-   and the two figures — and it states both directions: it says the rows reconcile when they do,
-   and names the gap when they do not. It also has a third form, for when the sum cannot be
-   checked at all, which is not the same statement as a gap of zero.
-7. **The chart's scale is HTML beside the drawing rather than `<text>` inside it**, for the
-   reason People and usage gives: `role="img"` is `children-presentational`, so a `<text>`
-   element inside the figure is announced to nobody. The figure's accessible name carries the
-   series, their billed-day counts, and each one's low, high and closing figure.
-8. **One caption per card.** The mock captions the grouping card above the rows and again
-   beneath them. The lower caption is gone wherever it restated the upper one; what stayed is
-   the route's own `daily.note`, which says either that there is no comparison line and why, or
-   that the two stretches are different lengths — both facts that appear nowhere else and that
-   change how the picture should be read.
-9. **`7d` is absent from the range control** because `pane-registry.js` does not offer it, and
-   **Custom is absent** because the route refuses an unbounded range with
-   `ops_cost_range_unsupported`: offering it would put a control on screen whose only outcome is
-   a failure card with a retry that cannot succeed. Neither is this pane's decision to revisit.
+Every figure is drawn from the answer, never defaulted: a day or a row with no value is a gap or
+the words "Not reported", and a headline that cannot be computed is words rather than `$0`.
+When the rows do not add up to the total, or one has no amount, a line under them says so; when
+they do, the pane says nothing.
 
 This pane's invariants are held by `scripts/ops-spend-v2.test.mjs` and by measurement in review.
 Browser guards **do** render `ops/spend.html` — `check-ops-shell-v2.mjs` names every page in
 `ops/`, and the registry-driven sweeps reach every pane the registry declares, which includes
 this one; the `browser-guards` block below derives that reach rather than asserting it here. The
-sweeps that import `scripts/ops-api-stub.mjs` lay out a *populated* Cloud costs pane: the stub
+sweeps that import `scripts/ops-api-stub.mjs` lay out a *populated* Money pane: the stub
 answers `/api/ops/costs` with `payload()` from `scripts/ops-spend-fixture.mjs`, the builder this
 pane's suite asserts against, and returns the unpublished period only to a caller that passes
 `?stub=not_published` as `stub()`'s second argument
@@ -2112,26 +2510,23 @@ passes the query through today, so a served page always gets the billed month.
 `scripts/check-ops-narrow-overflow.mjs` and `scripts/check-ops-result-view.mjs` still carry
 their own costs fixtures.
 
-### Where Cloud costs departs from the shared page furniture
+### Where Money departs from the shared page furniture
 
-`assets/pane-spend-v2.css` carries this pane's own shapes. Three rules in it reach past this
-pane's own classes, each because a shared rule assumes content this pane does not have:
+`assets/pane-spend-v2.css` carries this pane's own shapes, every colour a token. Four rules in it
+reach past this pane's own `mn-` classes, each because a shared rule assumes content this pane
+does not have:
 
-- `.band-end .pill { white-space: normal; }`. A `.pill` is `nowrap` and the poller-failure pill
-  carries a whole sentence, so `.band-end` grows to hold it on one line and takes the page
-  sideways. Re-measured in the poller-failure state with the declaration deleted through CSSOM
-  and nothing else, naming each node: `.band-end` `offsetWidth` is 288 / 343 / 736 with the rule
-  at 320 / 375 / 768 and 926 at all three without it, and `document.scrollWidth` is 320 / 375 /
-  768 with and 942 without. It is not inside a media query because the pill is as long as the
-  failure text, so no viewport is wide enough by construction.
-- `.card-head { flex-wrap: wrap }` and `.card-end { width: 100% }` under 720px, so the view
-  switch gets its own row rather than squeezing the card title beside it. Re-measured on the
-  grouping card: at 375px the rule holds the title block at 127.02px against 125.13px without it
-  and keeps its note on one line rather than two, and at 320px it holds 127.02px against 102.27px.
-  At 700px the two buttons still fit beside the title, so there the rule only moves the switch
-  down a row.
-- `.grid > .card { min-width: 0 }`, so a grid track may be narrower than the table inside it and
-  the table scrolls in its own card rather than widening the page.
+- `#pageSub`, `.sub-date` and `.sub-updated`. The shell's sub-line is a single text run; here it
+  is the date and the collection time, set side by side and wrapping on a phone.
+- `.filters { border-bottom: 0; background: transparent; padding-bottom: 0; }` and
+  `.filters-pane { flex: 1 1 auto; }`. The shell's filter bar is a toolbar over the page; for
+  this pane the month is a control sitting on the page, so the bar's rule and tint come off.
+- `.mn-layout` is a two-column grid whose tracks are `minmax(0, 2fr) minmax(0, 1fr)`, and one
+  `minmax(0, 1fr)` column at 980px and under. A track that is not `minmax(0, …)` sizes to its
+  content, so one long Azure name would take the page sideways instead of wrapping inside its own
+  card; `.mn-row-name` carries `overflow-wrap: anywhere` for the same reason.
+- No rule hides a figure for width. At 390px and 320px the chart keeps its scale, the stats wrap
+  to a second row and the row amounts stay beside their names.
 
 ### Wearable sync on v2: where the pane departs from the mock
 
@@ -2235,8 +2630,8 @@ Which of these classes any page can still draw is therefore derived rather than 
 .masked = declared in ops.css, pane-users-v2.css; drawn by users.html; painted where drawn
 .reveal-note = declared in ops.css, pane-users-v2.css; drawn by users.html; painted where drawn
 .nav-count = declared in ops.css; drawn by (no page)
-.btn-danger = declared in ops.css, pane-settings-v2.css, shell-pane-v2.css; drawn by jobs-live.html, run-history.html, settings.html; painted where drawn
-.field-error = declared in ops.css, pane-evaluations-v2.css, pane-users-v2.css; drawn by evaluations.html, login.html, setup.html, users.html; painted where drawn
+.btn-danger = declared in ops.css, pane-settings-v2.css, shell-pane-v2.css; drawn by jobs-live.html, run-history.html, schools.html, settings.html; painted where drawn
+.field-error = declared in ops.css, pane-alerts-v2.css, pane-evaluations-v2.css, pane-review-admin.css, pane-users-v2.css; drawn by evaluations.html, login.html, problems.html, review.html, setup.html, users.html; painted where drawn
 ```
 
 Three lines in that block are worth reading twice:
@@ -2404,8 +2799,9 @@ cross-origin API call would be.
 
 `scripts/check-ops-narrow-overflow.mjs` is one such stub, written for a narrow-viewport
 regression and reusable as a starting point. It serves this repository, answers the auth calls
-and the reads behind every pane except two — `/api/ops/usage` gets an empty envelope and
-`/api/ops/costs` a period that has not published, so People and usage and Cloud costs are laid
+and the reads behind every pane except two — `/api/ops/usage` gets an empty envelope (except while it is laying Growth out, which gets seven
+and thirty day answers with figures in them) and
+`/api/ops/costs` a period that has not published, so Usage detail and Money are laid
 out with no figures in them — lays **every
 pane the registry declares** out in headless Chrome at **each width in the `guard-constants`
 block below**, in both themes, and
@@ -2420,31 +2816,33 @@ on any change under `ops/`.
 `shell-v2.html` needs none of that. It calls no API, so `python3 -m http.server 8000` and
 `http://127.0.0.1:8000/ops/shell-v2.html` is the whole setup.
 
-Overview reads `ops-pane-fixture-overview` on the same terms as the two understand panes: a
+Today reads `ops-pane-fixture-overview` for its summary read, on the same terms as the two understand panes: a
 relative path to a same-origin JSON document holding one `{ "data": ... }` envelope, honoured only
-on loopback. It is the only practical way to see the states the live API will not produce on
-demand — a window nothing reported, a comparison the retention horizon refused, a day with no
-stored reading — which on this pane is most of them.
+on loopback. The other seven reads have no fixture hook. It is the only practical way to see the
+states the live API will not produce on demand — a window nothing reported, a comparison the
+retention horizon refused, a day with no stored reading.
 
 ### What checks this
 
 | Check | What it can see that nothing else can |
 |---|---|
 | `node --test scripts/*.test.mjs` | The accessible name every chart derives, that preview state is applied in **both** directions, and that the theme button re-resolves each chart's colours. Runs `scripts/ops-aria-shell.test.mjs` alongside the pane tests. |
-| `scripts/ops-shell-pane-v2.test.mjs` | That the rail cannot drift from the registry, that a pane is offered exactly the filters it declared and never one more, that a role without access gets a named refusal rather than a blank pane, that the three gates stay mutually exclusive, and that the v2 formatters still agree with the v1 ones they were ported from. |
-| `scripts/ops-overview-v2.test.mjs` | That every figure's window label comes from the answer, that a block which is not `ready` prints words and never a numeral, that the two apps are never added together, that a day with no stored reading breaks the line instead of joining across it, that the omissions card is drawn from the answer, that a change pill's chevron follows the figure's own sign rather than its tone, that each app keys the same colour in the tile as in the chart legend, and that every doorway points at the pane the registry says owns it. |
+| `scripts/ops-shell-pane-v2.test.mjs` | That the rail cannot drift from the registry, that a pane is offered exactly the filters it declared and never one more, that a role without access gets a named refusal rather than a blank pane, that the three gates stay mutually exclusive, that a pane flagged `plainHead` draws its title with no line under it while still keeping its question for the tour, and that the v2 formatters still agree with the v1 ones they were ported from. |
+| `scripts/ops-overview-v2.test.mjs` | That every figure's window label comes from the answer, that a block which is not `ready` prints words and never a numeral, that the two apps are never added together, that a day with no stored reading breaks the line instead of joining across it, that the omissions card is drawn from the answer, that a change pill's chevron follows the figure's own sign rather than its tone, that each app keys the same colour in the tile as in the chart legend, that "Most paying in 8 weeks" is drawn only for a count strictly above each of the 56 days before it and for no tie, gap, short or missing series, and that a growth read which fails hides that one tile and nothing else, and that every doorway points at the pane the registry says owns it. |
 | `scripts/ops-registry-filters.test.mjs` | That every filter the registry declares is one the pane behind it can act on — for every pane on the v2 bootstrap, Cloud costs excepted, where only the declaration is held: the value the operator picked either reaches that pane's own read in a field of the same name, or narrows what the page draws, proved from the call the pane recorded and the DOM it wrote rather than from anything a file says about itself. It locks its own coverage as well, so a pane that gains a filter is red here until somebody writes down how that filter is acted on. |
 | `scripts/ops-run-history-v2.test.mjs` | That the operator's window reaches the answer rather than the request, that a problem still open from before the window stays inside it, that a full page reads as a floor and says why, that the same rule in two request types is two reasons and in one is a count, that the bar draws a window control and nothing else and says why the other two are gone, that a custom window asked for in the URL is clamped back to the window the pane starts on, that run content is locked until an owner opens a run and gives a reason, that the reveal retry preserves that reason across fresh authentication, that not-retained sections say why and Hide content removes retained text from the DOM, that operators see no reveal control or hint, that the privacy guarantees are on screen as sentences, and that the read carries its querystring as well as its path. |
 | `scripts/ops-jobs-live-v2.test.mjs` | That the pane reads `/api/ops/jobs` and nothing else, carrying no querystring because it declares no filter; that a count the route could not produce is drawn as absent rather than as zero, that an idle queue says which of the two it is, and that a queue scope the route leaves unstated reads unread rather than complete; that a run whose worker stopped reporting in reads given up on and one still reporting in but past its kind’s usual duration reads overdue, each counted and flagged in its own right so neither half of that band rests on the other being non-empty, with the multiple printed from the response rather than from the sentence; that a lane whose contents cannot be read is not drawn as an empty one; that a truncated working set says so; that a rate travels as its own numerator and denominator and a period figure publishes its window; that the refresh chain arms exactly one timer, never overlaps two reads, cancels when the tab is hidden or the page is left, arms nothing when a read lands after the operator paused as well as after they left, re-arms on return, and gives up after five failures with a way back; that a refresh keeps the operator’s focus and the table’s scroll position rather than rewinding either; that a failed refresh leaves the last reading on screen and says how stale it is, while a failed first read takes the pane; that the job table’s scroll box is named, focusable and reachable; that no class the pane draws is one only the retired v1 sheet defines — read off the DOM the pane actually builds across six states, one of them driven to a stopped chain by interaction rather than by a fixture, rather than parsed out of its source, because three successive parsers were each green over a delivery shape nobody had taught them, and a sweep of what was built has no shapes left to miss; the source parse is kept, pointed the other way, so a class literal the sweep never saw names a branch no state boots, which narrows the remaining state axis without closing it — it reaches such a branch only when no other node in the swept panel carries that class, **including nodes the shell wrote**, which is how `btn-primary` looked reached while the pane's own branch was not; and a literal DELETED from the source is outside it entirely, which is why the way back from a stopped chain asserts its own primary class; it matches selector text, so the resolved proof against the rules reaching each node stays `scripts/check-ops-result-view.mjs`; that a job id which looks like an address is masked; and that the pane loads neither the retired awaiting-data module nor the alerting model it used to fall back to. |
 | `scripts/ops-alerts-v2.test.mjs` | That taking a problem on and closing it stay two different calls and that a close carries the note it was written with; that an unacknowledged problem says nobody has it; that a read which came back full reads as a floor and names the recent problems it is missing; that severity is filtered by the API and category on what came back, and a scoped figure says so; that the same problem in two answers is one problem; that an empty page proves which kind of empty it is, including over a failed **rules** read, where the pane has not got the fact that tells the two kinds apart and states neither; that a capped closed read is disclosed, never reported as a zero, and on a window hedges the queue's own count as well as the closed list, while leaving the count it cannot shorten alone; that one failed read degrades rather than blanks the pane; that no reading is printed without the unit its rule gives it; that the rail count comes from the read and goes when the read cannot see it; that a rule switch is the owner's and everybody else sees the true state; and that every severity is a word, not only a colour; that picking a severity leaves the operator standing on the same button rather than replacing it; that every control which is destroyed or disabled by being used hands focus back — the five re-reads and all four of the re-reads a write starts to the content region, the three refused writes to the control itself, the record retry to the Details button that owns its region, and the first read, which destroys nothing, to nowhere — measured from focus parked on `<body>`, which is where a browser puts it when a control is disabled or removed, and in the other direction from focus parked on a control that survives, which must not be moved; and that a refused close and an unreadable record are announced rather than written where nobody is told to look; and that a problem already closed is offered neither of the two controls the server would refuse. |
-| `scripts/ops-analytics-v2.test.mjs` | That a rate over a group under the reporting floor is withheld with its reason and that a ratio delivered as a decimal goes through the same floor, that a window with no stored days prints its stored-day figures as not reported rather than as zero, that the two apps are never added, that a day with no reading breaks the line rather than being joined across, that the age of the answer comes from the rollup recompute rather than from the window's end — the field that makes the stale path reachable at all — and says how far behind it is once a nightly run has been missed, and that every picture of data is either named with its data or hidden. |
-| `scripts/ops-spend-v2.test.mjs` | That each of the three cuts of the bill — the two the switch offers and the per-service table — adds up to the billed total exactly and that the line says so in both directions — reconciled, and the gap named when they do not — and that a sum which cannot be checked says that instead of reporting a gap of zero; that the `ungrouped` row is drawn and marked rather than hidden and is inside the sum; that a row with no figure prints words and is not added up as a zero; that the change pill's chevron follows the figure's own sign and that a rise and a fall are not the same glyph; that the per-service rows are drawn once and no state of the switch draws them again; that activating the switch hands focus back to the button that was activated, and only when focus was there to begin with; that a forecast is drawn only when the route sent one; that the age of the answer is printed beside the total once the poller is behind — the stale path — and against the answer's own publish lag rather than a constant in the pane; that the day line breaks on a day past the end of a stretch instead of joining across it; that each of the five availability states gets its own words and an unknown sixth still gets some; that the chart is named with its data and draws no `<text>` inside the figure; that the day chart carries the dates the route labelled under it and names both of its lines, so the dashed one is not just a texture; that a period billed only part way through says how far and to which day, and one billed to its own end does not repeat what the range name says; that the way out of an empty period travels to the closed month rather than back to the period it escapes — read from the link's `href`, not from its words; that no view button is offered for a grouping the answer did not carry; that the box holding the per-service table is reachable from a keyboard and names itself from the answer's own label, because at 320px the whole Change column is past its visible edge; that the sheet states no colour of its own, checked twice over — an allowlist over declaration values, which sees a named colour, an `oklch()` and a `color-mix()` carrying a raw one, beside the spelling match it once replaced, which sees a hex or an `rgb()` family wherever it stands including an all-numeric `#333`, a `var()` fallback, a `@keyframes` body and a property no list names; and that nothing in the module writes markup. **Not covered**: that money is divided once at display and never summed as a float — every figure in the fixture is a whole number of dollars, so rounding each row to cents before summing changes no output and no mutation can make it red; it becomes testable when a fixture row carries a fraction of a cent. In a property whose name carries none of the colour-bearing words the value scan gates on — `text-decoration`, `text-emphasis` and `mask-image` are the three shapes — **anything the spelling clause cannot read** is seen by neither clause: a named colour, an `oklch()`, a `lab()`, a `color-mix()`. Not only the named colour `text-decoration: underline crimson` names (`Stadiora/Aria#10663`). The gate is what decides it: the same named colour in `border-bottom` is caught, and a hex or an `RGB()` in `text-decoration` is caught. Both clauses are case-blind, so no spelling here is covered in one case and uncovered in the other. Which properties are gated and which spellings are read is the `spend-colour-gate` block below, produced by running the guard's own two matchers rather than by reading them. Which exotic ways to write markup or a style attribute walk through the module guard, and whether the module writes any of them, is the `spend-write-gate` block below — run against the guard's own two patterns rather than counted in a sentence here, which is how this row came to say "none of the four" about a list of three. |
+| `scripts/ops-growth-v2.test.mjs` | That Growth reads the summary, the seven day and the thirty day usage, the releases and the growth route, and nothing else; that Momentum is new accounts and paying subscribers each against the week before, that a week the route could not count is "No comparison yet" and never no change, that a count not sent is no tile and neither is no card, and that a growth read which is down, not deployed or empty leaves out Momentum and nothing else, with no Try again and no error; that a link still carrying `scope`, `range` or `env` is redirected to Usage detail with the query intact and without a read; that the headline is the platform's distinct count and the change against last week an absolute difference of two counts; that a day with no reading breaks the line and is named, or counted past three; that the second line is drawn and named only when it is the same length as the first; that every figure in the app rows, feature use and coming back is a count, never a percentage; that the counts are drawn on both sides of the 50-person floor and not at all for an answer that is not reporting; that the change against last week is drawn only from a previous count and a comparison the route sent; that sessions are "not reported", never zero, for a window with no stored days, and the days they cover are named when that is part of the week; that a week too early to tell is a dash with a word for a screen reader; that each of the four core reads degrades only its own sections and retries alone, and that all four down is one failure with one Try again however Momentum answers; and that every class the pane draws has a rule in a loaded sheet. |
+| `scripts/ops-usage-v2.test.mjs` | That a rate over a group under the reporting floor is withheld with its reason and that a ratio delivered as a decimal goes through the same floor, that a window with no stored days prints its stored-day figures as not reported rather than as zero, that the two apps are never added, that a day with no reading breaks the line rather than being joined across, that the age of the answer comes from the rollup recompute rather than from the window's end — the field that makes the stale path reachable at all — and says how far behind it is once a nightly run has been missed, that an answer under the floor which carries the apps is drawn with every count and no share, including the people who came back in each week of a signup group under the floor, and the route's own sentence while one with no apps is still the too-little card, and that every picture of data is either named with its data or hidden. |
+| `scripts/ops-meter-severity.test.mjs` | Measured in pixels in Chrome, not read from the sheet: that a meter's severity is carried by a notch count as well as a hue, that its value and its fill hold their contrast against the card in both themes, and, since the Usage meters are the board's own series bars (`.meter.tone-cyan`, `tone-violet` and the rest, which carry no severity), that each series colour takes the `-ink` grade and no two of them collapse into the same fill. Run locally with `CHROME_PATH` set; it is not a CI job, and `scripts/ops-meter-severity.battery.mjs` proves each claim fails when the thing it guards is removed. |
+| `scripts/ops-spend-v2.test.mjs` | That the picker offers the four windows and each one reaches the read as `range`, with the newest pick winning when two reads cross; that a month nobody chose falls back to the closed month and one somebody chose never does; that the headline figures are the bill's own — the daily average over the days actually billed, the latest billed day, the forecast for an open month only — and that the dollar change beside the percentage is printed only when the page can reproduce the route's own basis points from the two totals; that a day, a row or a total with no source is a gap or words and never a zero; that the rows are re-summed on the page and the line under them appears only when they differ from the bill, a row with no amount being its own reason; that the `ungrouped` row is drawn with its own words and the AI row is the only violet one; that the chart's scale always tops the highest day, the chart is named with its data and draws no `<text>`, and switching the cut redraws from the answer already in hand and returns focus only to a button that held it; that no view is offered that the answer did not carry; that the budget is drawn only against the same month, from the route's own ratio and in its own currency, and its read failing is not the pane failing; that the age of the answer is printed once the poller is behind — against the answer's own publish lag rather than a constant in the pane — and a missing collection time is said; that the poller's own words are used and masked; that the date line under the title is the collection time in UTC and only when there is a bill to date; that each availability state gets its own title and the route's own sentence, an unknown state is not read as the nearest known one, and a failed read says so and its retry reads again; that the two columns stack on a narrow screen with `minmax(0, …)` tracks, a long name wraps inside its own card and no rule hides a figure for width; that the page loads the v2 sheet and no v1 one under a strict policy; that the sheet states no colour of its own, checked twice over — an allowlist over declaration values, which sees a named colour, an `oklch()` and a `color-mix()` carrying a raw one, beside the spelling match it once replaced, which sees a hex or an `rgb()` family wherever it stands including an all-numeric `#333`, a `var()` fallback, a `@keyframes` body and a property no list names; and that nothing in the module writes markup or a style attribute, that its ten CSSOM contacts set only `width`, `top` or `left`, and that the rendered pane carries no other inline property, each on the element it belongs to. **Not covered**: In a property whose name carries none of the colour-bearing words the value scan gates on — `text-decoration`, `text-emphasis` and `mask-image` are the three shapes — **anything the spelling clause cannot read** is seen by neither clause: a named colour, an `oklch()`, a `lab()`, a `color-mix()`. Not only the named colour `text-decoration: underline crimson` names (`Stadiora/Aria#10663`). The gate is what decides it: the same named colour in `border-bottom` is caught, and a hex or an `RGB()` in `text-decoration` is caught. Both clauses are case-blind, so no spelling here is covered in one case and uncovered in the other. Which properties are gated and which spellings are read is the `spend-colour-gate` block below, produced by running the guard's own two matchers rather than by reading them. Which exotic ways to write markup or a style attribute walk through the module guard, and whether the module writes any of them, is the `spend-write-gate` block below — run against the guard's own two patterns rather than counted in a sentence here, which is how this row came to say "none of the four" about a list of three. |
 | `node scripts/check-ops-result-view.mjs` | Whether a state the JavaScript can enter is one a loaded stylesheet can **paint**. It drives every pane the registry declares past its landing state to a result view, proves it arrived by a string only that view draws, and then asks two things in real Chrome with no pointer over the page: that every class the pane wrote is reached by at least one rule from a sheet that page loads, and that every positive `aria-current`/`-selected`/`-pressed`/`-checked`/`-expanded` is painted differently from the same shape without it. `Stadiora/Aria#10456` is the shape: `pane-users.js` wrote `is-selected` on the picked match, no sheet `users.html` loads had a rule for it, and every other guard stayed green for the life of the defect. Known failures are enumerated in `KNOWN_UNPAINTED` and `KNOWN_UNPAINTED_STATE`, and each entry must still reproduce. **Not covered**: what its own docblock says it cannot see, each bullet's opening heading is carried in the `guard-blind-spots` block below rather than summarised here — summarising is how this row came to list seven of that docblock's nine. The bullets themselves stay in the guard; the block binds their headings and, where a bullet hides a second blind spot behind a second bold span, the count of the spans beyond the first, summed over its bullets. |
 | `node scripts/check-ops-shell-v2.mjs` | Whether the custom properties resolve at all; whether all 33 of them, plus `color-scheme`, hold the exact value the design writes, per theme; whether any chart shape **or any icon on `/ops/shell-v2.html`** reaches that page with no paint; whether a shown `<tr>` is still `table-row`; and — with `aria.js` and then all scripting blocked — what paints **before** any of this runs. All of that is measured on that one page, which is the only page in the repository that draws `aria.js`'s charts and its icon gallery. It does load every other page in `ops/` afterwards, in both themes, but only to catch a console error or a page that rendered nothing: a pane shipping an unpainted icon is **not** seen here. |
 | `node scripts/check-ops-contrast.mjs` | Whether the colours a rule actually **asks for** can be read where they land: the resolved ink over the topmost paint at each run of text, as a WCAG ratio, at every rendered text site in both themes and all four states. Token pinning cannot see this — a rule asking for the wrong token leaves every token defined and correct. |
 | `node scripts/check-ops-narrow-overflow.mjs` | Every pane `assets/pane-registry.js` declares, at **each width in the `guard-constants` block below** — the list is read out of the guard, because this row said "375px and 360px" through the rebase onto the commit that added a third — in both themes: that nothing is past the right edge of the document on any of them, and that each page measured was the pane the registry pointed at, had reached its ready gate, had drawn more than a handful of elements, and had drawn **a string only that pane's loaded state draws** — Overview, App releases and Settings each answer an empty read with a failure card that passes every other gate and clears the element floor, so without that last one the sweep would shrink from ten laid-out panes to seven while still reporting ten — **measured once and written down, not derived**: which panes answer an empty read with a failure card is a runtime behaviour, and the ten is the registry's, bound by the `panes` block above. The swept count is compared against the registry's own, so a pane that silently stops being measured is a failure rather than a shorter run. On the Problems pane it additionally requires the longest sentence the pane can put in a rule row to have been laid out. Its failure message skips cells inside a horizontal scroller when it names the widest offender; that affects **diagnosis only** — the pass/fail decision is `scrollWidth > viewport` on the document and no filter touches it. |
 | `node scripts/check-ops-theme-redraw.mjs` | Whether pressing the theme button repaints the page. A colour resolved at **draw time** is only correct for the theme it was drawn in; this loads every pane `assets/pane-registry.js` declares plus `/ops/shell-v2.html`, clicks the real button, and requires **every node's** resolved paint to equal the paint that node carries on a **fresh load** of the same page in the theme the button switched to — sixteen paint properties per node, with a `url(#id)` gradient resolved to its stops, because the ids are minted per draw. Two assertions stand either side of that one: that the two fresh loads differ at all, so the comparison is not vacuous on a page the theme never reached, and, on the pages that draw `aria.js`'s charts, that every shape painted from a token holds the palette's pinned value — the only one of the three that would notice `aria.css` drifting away from the palette, since a page compared against itself agrees with itself. Both directions, every page. The sixteen are `PAINT_PROPS`, listed in the `guard-constants` block below. **Not covered**: what its own docblock says it cannot see, each bullet's opening heading is carried in the `guard-blind-spots` block below rather than summarised here. |
-| `node scripts/check-ops-dialog-hit.mjs` | Whether a confirmation dialog that is entirely correct in the DOM is **reachable by a mouse**. `Stadiora/Aria#10688` is the shape: the Settings pane's revoke dialog sat at `z-index` 60 under its own scrim at 90, so `elementFromPoint` over the confirm button returned the scrim and a real click never landed, while every unit test — element present, role correct, focus trapped, submits from the keyboard — passed. Two assertions per dialog, because each alone has a hole: every interactive control is hit-tested at its centre **and four inset corners** and must return itself or a descendant; and the dialog is screenshotted with the scrim in the DOM and again with it removed, and almost every pixel must be unchanged — the comparison is not byte equality but **two gates in series**, both in the `guard-constants` block below: a pixel counts as changed only once it moves by more than `PAINT_PIXEL_DELTA`, and the run passes while the share of pixels that did counts under `PAINT_COVERAGE_LIMIT`. Both holes run the flattering way and both are real: a scrim that dims the whole plate by two units of 255 changes every pixel and scores a coverage of zero, and a scrim over a twentieth of the dialog passes however hard it dims that twentieth. A scrim carrying `pointer-events: none` passes the hit test while still painting a dim and a blur over the dialog. Neither assertion compares `z-index` numbers: stacking is resolved from the whole ancestor chain, so the browser's answer is the only one worth having. It fails rather than skips when it opens no dialog. |
+| `node scripts/check-ops-dialog-hit.mjs` | Whether a confirmation dialog that is entirely correct in the DOM is **reachable by a mouse**. `Stadiora/Aria#10688` is the shape: the Settings pane's revoke dialog sat at `z-index` 60 under its own scrim at 90, so `elementFromPoint` over the confirm button returned the scrim and a real click never landed, while every unit test — element present, role correct, focus trapped, submits from the keyboard — passed. Two assertions per dialog, because each alone has a hole: every interactive control is hit-tested at its centre **and four inset corners** and must return itself or a descendant; and the dialog is screenshotted with the scrim in the DOM and again with it removed, and almost every pixel must be unchanged — the comparison is not byte equality but **two gates in series**, both in the `guard-constants` block below: a pixel counts as changed only once it moves by more than `PAINT_PIXEL_DELTA`, and the run passes while the share of pixels that did counts under `PAINT_COVERAGE_LIMIT`. Both holes run the flattering way and both are real: a scrim that dims the whole plate by two units of 255 changes every pixel and scores a coverage of zero, and a scrim over a twentieth of the dialog passes however hard it dims that twentieth. A scrim carrying `pointer-events: none` passes the hit test while still painting a dim and a blur over the dialog. Neither assertion compares `z-index` numbers: stacking is resolved from the whole ancestor chain, so the browser's answer is the only one worth having. It also opens the same dialog on a phone held sideways, 667 by 375, where the fixed bottom bar can reach the card, and shoots the dialog with the bar and again with it hidden: the page behind an open dialog is inert, so a bar painted over the dialog lets the pointer through and only the paint comparison can see it. The drawer this check once measured (`Stadiora/Aria#12909`) had the same failure shape and is gone. It fails rather than skips when it opens no dialog. |
 
 The `33` in that first row is not typed either. It is the size of the guard's own two pinned
 tables — the per-theme palette and the tokens it holds invariant across themes — counted out of
@@ -2585,7 +2983,7 @@ check-ops-contrast.mjs = (lines that open like a blind-spot heading: 1)
 check-ops-dialog-hit.mjs = (no blind-spot section in the leading docblock)
 check-ops-dialog-hit.mjs = (bold spans beyond the first, summed: 0)
 check-ops-dialog-hit.mjs = (lines that open like a blind-spot heading: 0)
-check-ops-narrow-overflow.mjs = People and usage, and Cloud costs, are measured with no figures in them.
+check-ops-narrow-overflow.mjs = Usage detail, and Cloud costs, are measured with no figures in them.
 check-ops-narrow-overflow.mjs = Look up a user is measured before any lookup
 check-ops-narrow-overflow.mjs = An overflow a container clips.
 check-ops-narrow-overflow.mjs = Anything out of the document's flow, and anything past the left edge.
@@ -2691,14 +3089,14 @@ lines short — which is why none of them are typed any more.
 
 ```claims id=source-anchors
 scripts/check-ops-contrast.mjs "NOT COVERED, on purpose — this is the list of exclusions decided, not an" = line 2582
-scripts/check-ops-shell-v2.mjs "What it does NOT measure: an ink that resolves to a real colour but is too" = line 583
-ops/assets/pane-analytics.js "`features.coverageNote` carries two facts" = line 1077
-ops/assets/pane-registry.js "Custom is deliberately not offered, for the same reason as Cloud costs" = line 156
+scripts/check-ops-shell-v2.mjs "What it does NOT measure: an ink that resolves to a real colour but is too" = line 584
+ops/assets/pane-usage.js "`features.coverageNote` carries two facts" = line 1044
+ops/assets/pane-registry.js "Custom is deliberately not offered, for the same reason as Cloud costs" = line 267
 ops/assets/pane-releases.js "The chip carries the share and nothing else" = line 179
 ops/assets/pane-releases-v2.css "The chip holds the share and nothing else" = line 208
-ops/assets/pane-users.js "Hidden for every role, including this one, until a reveal is recorded." = line 1014
-ops/assets/shell-pane-v2.js "Ported from the v1 panes rather than reached for" = line 114
-ops/assets/aria.css ".btn-primary:hover { filter: brightness(1.07);" = line 636
+ops/assets/pane-users.js "Health data has no reveal control at all, and no row. Not a disabled" = line 21
+ops/assets/shell-pane-v2.js "Ported from the v1 panes rather than reached for" = line 134
+ops/assets/aria.css ".btn-primary:hover { filter: brightness(1.07);" = line 660
 ```
 
 One citation is still spelled in this file, and it is the one just above: the drifted

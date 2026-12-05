@@ -35,6 +35,14 @@
 }
 .ws-provider .t-main { margin-right: 10px; }
 .ws-facts { display: inline; font-weight: 400; }
+/* aria.css styles .tbl th as a column header: uppercase, 9.5px, tracked out.
+   An app's name is a row header, so it reads as a cell in the row it names. */
+.ws-ledger tbody th[scope="row"] {
+  padding: 11px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 13px; font-weight: 400; letter-spacing: 0;
+  text-transform: none; color: var(--ink);
+}
 .ws-total th, .ws-total td { font-weight: 580; border-top: 1px solid var(--line-2); }
 
 /* The cell holds the whole key for a screen reader and a copy, and shows a
@@ -85,6 +93,9 @@
   border-radius: 3px;
 }
 .ws-pending { border-style: dotted; }
+/* A real snapshot that counted no active connection: solid, where the two
+   days with no reading are dashed or dotted. */
+.ws-zero { border-style: solid; }
 .ws-scope { margin-bottom: 4px; }
 .ws-latest { padding: 0 18px 16px; }
 .ws-latest-note { margin: 4px 0 6px; }

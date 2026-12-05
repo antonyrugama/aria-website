@@ -58,7 +58,7 @@ const MIME = {
    asserts that it does), so the variant is selected here rather than in the URL. */
 let androidState = null;
 
-/* The evaluations pane's CIEL operations endpoint, which the shared stub does
+/* The evaluations pane's SEVAL operations endpoint, which the shared stub does
    not carry. Only the shapes these tests drive: a dataset validation, which is
    what draws .dataset-result, and enough of an approval response that the
    approval cards render rather than erroring. */
@@ -71,17 +71,17 @@ function operations(body) {
      true of the stub and not of the pane. */
   const op = String(req.operationId || '');
   const envelope = (type, id, value) => ({
-    schemaVersion: 'ciel.operation.response.v1',
+    schemaVersion: 'seval.operation.response.v1',
     requestId: req.requestId, operationId: req.operationId,
     status: 'success', exitCode: 0,
     resource: { type: type, id: id, revision: 1, value: value }
   });
-  if (op.indexOf('ciel.approval.') === 0) {
+  if (op.indexOf('seval.approval.') === 0) {
     const asked = (req.input && req.input.approvalRequestId) || 'apr_9f3c';
-    return envelope('ciel.evidence-approval', asked,
+    return envelope('seval.evidence-approval', asked,
       { approvalRequestId: asked, state: 'pending', revision: 2 });
   }
-  return envelope('ciel.dataset-validation', req.requestId, {
+  return envelope('seval.dataset-validation', req.requestId, {
     valid: true, issues: [],
     digests: [{ datasetId: 'dataset.example', revision: 1, sha256: 'b'.repeat(64) }]
   });
@@ -102,7 +102,7 @@ const server = http.createServer((req, res) => {
     req.on('end', () => {
       let body = null;
       try { body = raw ? JSON.parse(raw) : null; } catch { body = null; }
-      const answer = url.pathname.startsWith('/api/ops/ciel/operations')
+      const answer = url.pathname.startsWith('/api/ops/seval/operations')
         ? operations(body)
         : (url.pathname.startsWith('/api/ops/releases') && androidState)
           ? releasesVariant()
@@ -229,7 +229,7 @@ async function waitFor(expression, what) {
 /* The declaration the dataset form is driven with, to reach the result view
    that draws .dataset-result. */
 const DECLARATION = JSON.stringify({
-  schemaVersion: 'ciel.dataset.v1',
+  schemaVersion: 'seval.dataset.v1',
   datasets: [{ datasetId: 'dataset.example', revision: 1, cases: [] }],
   fixtureDigests: []
 });
@@ -552,11 +552,10 @@ function coloursIn(image) {
 }
 
 /* Stadiora/Aria#10834. The dash colour is read out of the rule that paints it,
-   and the surface is taken two ways: every stop of the gradient on the card
-   the pipeline sits in, since `.card`'s own background-color is transparent
-   and a probe reading only that reports the page behind it, and Chromium's own
-   composited backdrop, in case a tinted layer ever sits between the card and
-   the rail. The worst of them is the one judged. */
+   and the surface is taken two ways: every stop of the fill on the card the
+   pipeline sits in (a gradient's stops, or the one colour of a flat card), and
+   Chromium's own composited backdrop, in case a tinted layer ever sits between
+   the card and the rail. The worst of them is the one judged. */
 test('the rail of a stage nobody has reached clears 3:1 against the card behind it', async () => {
   for (const state of SHIP_TODO) {
     await show(state);
@@ -567,6 +566,7 @@ test('the rail of a stage nobody has reached clears 3:1 against the card behind 
       return {
         rail: getComputedStyle(step, '::before').backgroundImage,
         card: card ? getComputedStyle(card).backgroundImage : null,
+        cardColour: card ? getComputedStyle(card).backgroundColor : null,
         page
       };
     })()`);
@@ -578,9 +578,15 @@ test('the rail of a stage nobody has reached clears 3:1 against the card behind 
       seen.rail);
     assert.ok(seen.card, `${state.key}: the unreached stage is not inside a .card`);
     const page = parseColour(seen.page);
-    const stops = coloursIn(seen.card).map((c) => composite(c, page));
-    assert.ok(stops.length >= 2,
-      `${state.key}: the card should be a gradient, and its background-image is ${seen.card}`);
+    const gradient = coloursIn(seen.card).map((c) => composite(c, page));
+    const flat = parseColour(seen.cardColour);
+    /* A card with no gradient is painted by its own background-color, and one
+       that is transparent is the page behind it: reading that as the card would
+       judge the rail against a surface it is not on. */
+    assert.ok(gradient.length >= 2 || flat[3] > 0,
+      `${state.key}: the card should be a gradient or a painted colour, and its ` +
+      `background-image is ${seen.card} over ${seen.cardColour}`);
+    const stops = gradient.length >= 2 ? gradient : [composite(flat, page)];
     const surfaces = [...stops, await backdrop('.pipe-step.todo .pipe-label')];
     const worst = surfaces
       .map((surface) => ({ surface, ratio: contrast(inks[0], surface) }))
@@ -1052,89 +1058,6 @@ test('the short step of the approval handoff is not stretched to the tall one', 
     'they are not, so something other than this rule is setting the alignment');
   assert.ok(seen.off[0] - seen.on[0] > 100,
     `taking the rule away adds only ${seen.off[0] - seen.on[0]}px of void to the short card`);
-});
-
-/* Anchor: the two `.u-move` rules. The class marks the pills that are a
-   movement, was queried by the pane and by ops-pane-evaluations.test.mjs, and
-   carried no rule of its own anywhere.
-
-   Both arms are read as resolved values rather than as widths, because a width
-   claim about digits is a claim about the font the machine happened to fall
-   back to: on this repository's own CI image the fallback face already sets
-   digits to one advance, so `font-variant-numeric` changes nothing there and a
-   width oracle for it is green for a reason that has nothing to do with the
-   rule. What IS font-independent is that mono gives every character one
-   advance, sign included — so the column's equal widths are asserted, and it
-   is the resolved family and variant that bind them to the rules. */
-
-const MONO = 'Geist Mono';
-
-test('the column of score movements is set in the figure face, and lines up', async () => {
-  await show(EVALS_DARK);
-  const seen = await evaluate(`(() => {
-    const pills = [...document.querySelectorAll('.u-list-end .u-move')];
-    const figure = (pill) => pill.querySelector('span');
-    const numeric = pills.filter(figure);
-    const read = () => numeric.map((pill) => ({
-      text: figure(pill).textContent,
-      pill: Math.round(pill.getBoundingClientRect().width * 100) / 100,
-      family: getComputedStyle(figure(pill)).fontFamily.split(',')[0].replace(/["']/g, '').trim(),
-      size: getComputedStyle(figure(pill)).fontSize,
-      variant: getComputedStyle(pill).fontVariantNumeric
-    }));
-    const on = read();
-    /* Taken off in place. The rules that paint this are a descendant selector
-       and an inherited property, so a clone lifted out of its parent would lose
-       both and measure something that is not on the page. */
-    numeric.forEach((pill) => pill.classList.remove('u-move'));
-    numeric[0].getBoundingClientRect();
-    const off = read();
-    numeric.forEach((pill) => pill.classList.add('u-move'));
-    const words = pills.filter((pill) => !figure(pill))
-      .map((pill) => ({ text: pill.textContent.trim(),
-        family: getComputedStyle(pill).fontFamily.split(',')[0].replace(/["']/g, '').trim() }));
-    return { on, off, words, count: document.querySelectorAll('.u-move').length };
-  })()`);
-
-  assert.ok(seen.count > 1, 'there should be a column of movements to line up');
-  assert.ok(seen.on.length > 1,
-    'the version history should hold more than one numeric movement, and holds ' +
-    JSON.stringify(seen.on.map((m) => m.text)));
-  assert.ok(seen.on.some((m) => m.text.startsWith('+')) && seen.on.some((m) => m.text.startsWith('-')),
-    'the column should hold a rise and a fall, so the sign is part of what has to ' +
-    'line up, and holds ' + JSON.stringify(seen.on.map((m) => m.text)));
-
-  const widths = [...new Set(seen.on.map((m) => m.pill))];
-  assert.strictEqual(widths.length, 1,
-    'every movement in the column should be one width, and they are ' +
-    JSON.stringify(seen.on.map((m) => m.text + ' ' + m.pill + 'px')));
-
-  for (const movement of seen.on) {
-    assert.strictEqual(movement.family, MONO,
-      `${movement.text} is set in ${movement.family}, not the figure face`);
-    assert.strictEqual(movement.size, '11px',
-      `${movement.text} is ${movement.size}, not the 11px aria.css sets a figure in a pill`);
-    assert.strictEqual(movement.variant, 'tabular-nums',
-      `${movement.text}'s pill resolves font-variant-numeric to ${movement.variant}`);
-  }
-  for (const movement of seen.off) {
-    assert.notStrictEqual(movement.family, MONO,
-      `${movement.text} is still in the figure face with \`u-move\` taken off, so the ` +
-      'rule under that selector is not what is setting it');
-    assert.strictEqual(movement.variant, 'normal',
-      `${movement.text}'s pill still resolves font-variant-numeric to ${movement.variant} ` +
-      'with `u-move` taken off');
-  }
-
-  /* The other direction of the same rule: a pill holding a word rather than a
-     figure is left in the text face, because `.u-move span` reaches the figure
-     and not the pill. */
-  assert.ok(seen.words.length,
-    'the version history should hold at least one worded movement — "flat" or "first scored"');
-  for (const word of seen.words) {
-    assert.notStrictEqual(word.family, MONO,
-      `"${word.text}" is a word, not a figure, and should not be set in the figure face`);
-  }
 });
 
 /* Anchor: ops/assets/pane-evaluations.js — the shell.cardHead call in

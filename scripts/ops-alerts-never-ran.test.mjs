@@ -217,7 +217,7 @@ function buildPage(dom, body) {
     parent.appendChild(node);
     return node;
   };
-  body.setAttribute('data-pane', 'alerts');
+  body.setAttribute('data-pane', 'problems');
   body.className = 'is-booting';
   const boot = el(body, 'main', { class: 'gate gate-boot gate-center' });
   el(boot, 'h1', { class: 'sr' }).textContent = 'Aria Operations';
@@ -241,7 +241,7 @@ async function boot(options) {
     '/api/ops/alerts/problems': problems instanceof Error ? problems : { problems },
   };
 
-  const dom = makeDom({ tokens: TOKENS, href: 'https://ops.example.invalid/ops/alerts.html' });
+  const dom = makeDom({ tokens: TOKENS, href: 'https://ops.example.invalid/ops/problems.html' });
   const body = dom.element('body');
   dom.root.appendChild(body);
   dom.doc.body = body;
@@ -339,13 +339,15 @@ function routeRows(dom) {
   });
 }
 
-/* Every rule row's state cell, keyed by the rule's title. */
+/* Every rule row's state cell, keyed by the rule's title: the .t-main inside
+   the first cell, since the cell may carry a note beneath it. */
 function ruleStates(dom) {
   const out = {};
   findAll(shownPanel(dom), (n) => n.tagName === 'TR').forEach((row) => {
     const cells = findAll(row, (n) => n.tagName === 'TD');
     if (cells.length < 4) return;
-    out[allText(cells[0]).trim()] = allText(cells[3]).replace(/\s+/g, ' ').trim();
+    const title = findAll(cells[0], (n) => hasClass(n, 't-main'))[0] || cells[0];
+    out[allText(title).trim()] = allText(cells[3]).replace(/\s+/g, ' ').trim();
   });
   return out;
 }

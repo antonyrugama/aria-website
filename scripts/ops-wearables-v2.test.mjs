@@ -271,7 +271,7 @@ test('the App filter narrows the run counts to that app and hides server runs', 
     rows[tbody.getAttribute('data-provider')] = findAll(tbody, tag('TR'))
       .filter((tr) => !hasClass('ws-provider')(tr))
       .map((tr) => {
-        const cells = findAll(tr, tag('TD'));
+        const cells = findAll(tr, (n) => n.tagName === 'TD' || n.tagName === 'TH');
         return cells.length === 8 ? allText(cells[0]) + ' | ' + allText(cells[1]) : allText(cells[0]);
       });
   }
@@ -330,6 +330,67 @@ test('today, before the 04:40 UTC job, is labelled pending rather than missing',
   const legend = allText(findAll(shown(page), hasClass('ws-legend'))[0]);
   assert.match(legend, /Pending until 04:40 UTC: 28 Sep 2026/);
   assert.doesNotMatch(legend, /No snapshot: [^P]*28 Sep 2026/);
+});
+
+test('a day the snapshots miss is a gap in the chart, the legend and the label even when the route does not list it', async () => {
+  /* Today has no snapshot, the route lists it as neither missing nor pending
+     (an older route, or a job that has not reported). The column was drawn as
+     a gap while the legend and the label said nothing about it. */
+  const page = await boot({ answer: fixture((d) => {
+    d.freshness.snapshots = d.freshness.snapshots.filter((s) => s.snapshotDate !== '2026-09-28');
+    delete d.freshness.pendingDates;
+  }) });
+  assert.equal(findAll(shown(page), hasClass('ws-gap')).length, 3);
+  const legend = allText(findAll(shown(page), hasClass('ws-legend'))[0]);
+  assert.match(legend, /No snapshot: 11 Sep 2026, 22 Sep 2026, 28 Sep 2026/);
+  assert.match(chartLabel(page), /3 days with no snapshot\./);
+});
+
+test('a day that counted no active connection is not drawn, listed or named as a missing snapshot', async () => {
+  const page = await boot({ answer: fixture((d) => {
+    const row = d.freshness.snapshots.find((s) => s.snapshotDate === '2026-09-20' && s.provider === '_all');
+    assert.ok(row, 'the fixture has an _all row for 20 Sep');
+    row.activeDevices = 0;
+    row.syncedWithin2d = 0;
+  }) });
+  const gaps = findAll(shown(page), hasClass('ws-gap'));
+  assert.equal(gaps.length, 3);
+  assert.equal(gaps.filter(hasClass('ws-zero')).length, 1);
+  const legend = allText(findAll(shown(page), hasClass('ws-legend'))[0]);
+  assert.match(legend, /No active connections: 20 Sep 2026/);
+  assert.match(legend, /No snapshot: 11 Sep 2026, 22 Sep 2026(?!, 20)/);
+  assert.doesNotMatch(legend, /No snapshot:[^N]*20 Sep 2026/);
+  assert.match(chartLabel(page), /2 days with no snapshot\./);
+  assert.match(chartLabel(page), /1 day with no active connections\./);
+});
+
+/* ---------------------------------------------------------- the ledger */
+
+test('the ledger names its groups and rows for a screen reader', async () => {
+  const page = await boot();
+  const ledger = findAll(shown(page), hasClass('ws-ledger'))[0];
+  const groups = findAll(ledger, (n) => n.tagName === 'TR' && hasClass('ws-provider')(n));
+  assert.ok(groups.length >= 5);
+  for (const tr of groups) {
+    const th = findAll(tr, (n) => n.tagName === 'TH')[0];
+    assert.equal(th.getAttribute('scope'), 'rowgroup');
+  }
+  const appRows = findAll(ledger, (n) => n.tagName === 'TR' && !hasClass('ws-provider')(n) &&
+    findAll(n, (c) => c.tagName === 'TD').length === 7);
+  assert.ok(appRows.length >= 3);
+  for (const tr of appRows) {
+    const th = findAll(tr, (n) => n.tagName === 'TH')[0];
+    assert.ok(th, 'an app row starts with a row header');
+    assert.equal(th.getAttribute('scope'), 'row');
+  }
+});
+
+test('a hero chip keeps a Brand\'s capitals', async () => {
+  const page = await boot();
+  await pressFilter(page, 'App', 'FitMG');
+  const chips = allText(shown(page));
+  assert.match(chips, /Strava: no runs from FitMG/);
+  assert.doesNotMatch(chips, /no runs from fitmg/);
 });
 
 /* --------------------------------------------------------- status words */
