@@ -22,11 +22,10 @@
         least one rule, from a sheet the page actually loads, at one of the
         places the pane put that class, as the page stands. A class no rule
         mentions is #10456 verbatim. A class whose only rules are `:hover` is
-        the same defect with the pointer moved away — the independent review of
-        antonyrugama/aria-website#71 demonstrated exactly that mutation, and
-        this check runs with no pointer over the page at all, which is the
-        state an operator's screen is in most of the time anybody is looking
-        at it.
+        the same defect with the pointer moved away. On the original #188
+        head, changing users' only `.match-row.is-selected` rule to
+        `:hover`-only reported `is-selected` as unpainted in both themes
+        (RV-hover); the sweep never moves the pointer over the page.
 
      2. Every state the pane declares to assistive technology must also be
         painted. An element carrying `aria-current`, `aria-selected`,
@@ -131,17 +130,23 @@
      would read as unreachable. Nothing on this dashboard is in that shape —
      every marker carrier on all ten panes computes static or absolute — and
      a false red there is loud rather than silent.
-   - **A result on screen but painted with nothing.** The marker gate asks
-     where a carrier is and whether the browser renders it, not what it looks
-     like once rendered. Measured at this head, all three of
-     `font-size: 0` with padding, `clip-path: inset(100%)` and an ancestor
-     `height: 0; overflow: hidden` leave the gate saying the marker shows.
-     opacity is in the same family and is deliberately not asked about, since
-     a pane mid-transition would read as hidden. The repo's own 1x1 `.sr`
-     spans are accepted carriers for the same reason, so a marker that only a
-     screen reader can reach satisfies this gate today.
-   - **The marker is judged character by character, so a marker split across
-     what the page separates still passes.** Walk the carrier's subtree, mark
+   - **A result on screen but painted with nothing.** Box reachability is
+     not a pixel test. On the original #188 head, `font-size: 0` with padding
+     on the Usage KPI alone passed because the comparison copy still drew
+     the same numbers (RV-zero-font). On both copies it failed the
+     character-reach assertion for `1,061` and `8,430` in both themes
+     (RV-zero-all). `clip-path: inset(100%)` on both copies and
+     `height: 0; overflow: hidden` on their ancestors each passed
+     (RV-inset-all, RV-ancestor-all). Opacity is not asked about, since a pane
+     mid-transition would read as hidden.
+     The 1x1 `.sr` carrier census (RV-sr) found the same results in dark and
+     light: Problems' `AO-118` had three `SPAN.sr` carriers out of five and
+     `AO-119` had two out of four; the Wearables failed-run key had only one
+     carrier, a `SPAN.sr`; Releases' `1.1.2` had a `CAPTION.sr` among its ten
+     carriers. A marker with only a screen-reader carrier can satisfy this
+     gate, as the Wearables reading did.
+   - **Character reach does not measure spacing between painted runs.** Walk
+     the carrier's subtree, mark
      every character under a display:none, content-visibility:hidden, skipped
      content-visibility:auto or visibility hidden/collapse element as not
      drawn, and mark every other character by the rect of that character: a
@@ -152,14 +157,12 @@
      box that proved reachability and the text that proved presence came from
      different places — different nodes, then different line boxes of one node
      — so the evidence is the rect of the character it is offered for. Text
-     that is not drawn is left out, as it always has been, so two halves
-     separated by an invisible sibling join: the same lenient direction as
-     the flex-item case, and what keeps an sr-only span inside a value from
-     being a false red. The cost is that a refactor splitting a marker into
-     two flex items, so the page renders "2." and "9.1" with the row's gap
-     between them, reads as shown: adjacent runs are joined with nothing
-     between, deliberately, since this clause exists to catch text drawn
-     nowhere rather than to adjudicate spacing.
+     that is not drawn is left out of this walk, and no separator is added
+     between painted runs. But the earlier presence assertion also requires
+     the marker in `#content.textContent`. In the Releases `2.9.1` fixture,
+     replacing it with `<span>2.</span><span hidden>x</span><span>9.1</span>`
+     failed as a missing `2.9.1` in both themes (RV-split): the DOM text
+     contains `2.x9.1`, so the character-reach verdict is not used.
    - **Any painted occurrence answers for all of them.** A marker that a pane
      renders twice passes when either occurrence is painted and reachable, so
      a result view that loses the copy a reader is meant to read while an
