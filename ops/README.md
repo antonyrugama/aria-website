@@ -2867,7 +2867,7 @@ it then asserts on each page is the table above.
 ```claims id=browser-guards
 check-ops-contrast.mjs = ops-contrast.yml; /ops/shell-v2.html
 check-ops-dialog-hit.mjs = ops-dialog-hit.yml; /ops/settings.html
-check-ops-narrow-overflow.mjs = ops-narrow-overflow.yml; every pane the registry declares
+check-ops-narrow-overflow.mjs = ops-narrow-overflow.yml; every pane the registry declares + /ops/shell-v2.html
 check-ops-result-view.mjs = ops-result-view.yml; every pane the registry declares + /ops/run-history.html
 check-ops-shell-v2.mjs = ops-shell-v2.yml; every page in ops/
 check-ops-theme-redraw.mjs = ops-theme-redraw.yml; every pane the registry declares + /ops/shell-v2.html
@@ -2879,6 +2879,13 @@ itself holds, evaluated out of its own declaration rather than matched as text â
 viewport is a fourth entry rather than a longer line a substring test still
 passes. Every one of these was a word in a sentence until the guard moved
 underneath it.
+
+The narrow overflow sweep also lays out the design-system reference
+`/ops/shell-v2.html` at every listed width in both themes. It verifies the
+reference title, preview content and state picker before measuring the document.
+The existing ops pane tests reject bare numbers next to named constants or
+selected printed counters in guard-script and ops-workflow comments. Use the
+run output for current totals; mark one-off observations as `(measured: N of M)`.
 
 ```claims id=guard-constants
 check-ops-contrast.mjs STATES = live, loading, empty, degraded

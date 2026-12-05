@@ -153,7 +153,8 @@
      also the only two pages still linking assets/ops.css, so the one
      stylesheet Stadiora/Aria#7365 and #7366 were filed against has never been
      laid out narrow by anything. check-ops-shell-v2.mjs loads both, at 1440px
-     only.
+     only. The non-pane reference shell is included explicitly; other pages
+     outside the registry are not discovered by this sweep.
 
    Usage:  node scripts/check-ops-narrow-overflow.mjs
    Chrome: CHROME_PATH, or the usual install locations on Linux and Windows.
@@ -273,6 +274,11 @@ const PAGES = Object.keys(DECLARED).map((key) => ({
      held to is no line at all, not its registry question. */
   question: DECLARED[key].plainHead ? '' : DECLARED[key].question
 }));
+
+const REFERENCE = {
+  key: 'shell-v2', file: 'ops/shell-v2.html', url: '/ops/shell-v2.html',
+  title: 'Design system v2', markers: ['Preview states']
+};
 
 /* Both of these stop the run before a browser is started, because either one
    means the sweep about to happen would not be the sweep this file claims. */
@@ -1031,6 +1037,7 @@ const probeFor = (markers) => `(() => {
     /* Against the untruncated text, and reported as what is MISSING rather
        than as a boolean, so a failure can name the marker it did not find. */
     missing: ${JSON.stringify(markers)}.filter((m) => contentText.indexOf(m) === -1),
+    previewButtons: [...document.querySelectorAll('#stateSeg button')].map((button) => button.dataset.value),
     /* The rules table's body rows, found by structure: their only class is
        a severity tint that most rows do not carry (Stadiora/Aria#10644,
        #12565). */
@@ -1058,7 +1065,24 @@ const failures = [];
    404s, names another pane, or never reaches its ready gate is not in here,
    which is what makes the count at the bottom worth asserting. */
 const measured = new Set();
+let referenceProbes = 0;
 let probes = 0;
+
+function judgeWidth(where, url, width, theme, seen) {
+  if (seen.scrollWidth > seen.viewport) {
+    const worst = seen.past
+      .map((e) => `      ${e.tag}.${e.cls.split(' ').join('.')} ends at ${e.right}px${e.text ? ` ("${e.text}")` : ''}`)
+      .join('\n');
+    failures.push(
+      `${where}: the page scrolls sideways — ` +
+      `documentElement.scrollWidth is ${seen.scrollWidth}, viewport is ${seen.viewport}.\n` +
+      `    Past the right edge:\n${worst}`);
+  } else {
+    console.log(`ok  ${url} at ${width}px, ${theme} theme: ` +
+      `scrollWidth ${seen.scrollWidth} <= ${seen.viewport}, ` +
+      `${seen.contentElements} elements drawn`);
+  }
+}
 
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const PORT = server.address().port;
@@ -1105,17 +1129,19 @@ try {
         expression: "try { localStorage.setItem('ops-theme', " + JSON.stringify(theme) + "); } catch (e) {}"
       });
 
-      for (const page of PAGES) {
+      for (const page of [...PAGES, REFERENCE]) {
         const where = `${page.key} (${page.file}) at ${WIDTH}px, ${theme} theme`;
+        const reference = page === REFERENCE;
 
         cdp.reset();
         measuring = page.key;
         await cdp.send('Page.navigate', { url: origin + page.url });
         await cdp.once('Page.loadEventFired');
-        await new Promise((r) => setTimeout(r, SETTLE_MS));
+        // The reference controller draws synchronously and makes no API reads.
+        if (!reference) await new Promise((r) => setTimeout(r, SETTLE_MS));
 
         const evaluated = await cdp.send('Runtime.evaluate', {
-          expression: probeFor(PROOF[page.key]), returnByValue: true
+          expression: probeFor(reference ? page.markers : PROOF[page.key]), returnByValue: true
         });
         const seen = JSON.parse(evaluated.result.value);
         probes += 1;
@@ -1128,6 +1154,22 @@ try {
         if (seen.theme !== theme) {
           failures.push(`${where}: the page applied the ${seen.theme} theme, so this ` +
             `measurement is of ${seen.theme} and the ${theme} run never happened.`);
+          continue;
+        }
+        if (reference) {
+          if (seen.title !== page.title || seen.contentElements < MIN_CONTENT_ELEMENTS || seen.missing.length) {
+            failures.push(`${where}: expected the rendered ${page.title} reference with ${page.markers.join(', ')}; ` +
+              `saw ${JSON.stringify(seen.title)}, ${seen.contentElements} elements and ` +
+              `missing markers ${JSON.stringify(seen.missing)}.`);
+            continue;
+          }
+          if (seen.previewButtons.join('|') !== 'live|loading|empty|degraded') {
+            failures.push(`${where}: the preview switcher (#stateSeg) did not draw its state buttons: ` +
+              JSON.stringify(seen.previewButtons));
+            continue;
+          }
+          referenceProbes += 1;
+          judgeWidth(where, page.url, WIDTH, theme, seen);
           continue;
         }
         if (seen.pane !== page.key) {
@@ -1187,19 +1229,7 @@ try {
 
         measured.add(seen.pane);
 
-        if (seen.scrollWidth > seen.viewport) {
-          const worst = seen.past
-            .map((e) => `      ${e.tag}.${e.cls.split(' ').join('.')} ends at ${e.right}px${e.text ? ` ("${e.text}")` : ''}`)
-            .join('\n');
-          failures.push(
-            `${where}: the page scrolls sideways — ` +
-            `documentElement.scrollWidth is ${seen.scrollWidth}, viewport is ${seen.viewport}.\n` +
-            `    Past the right edge:\n${worst}`);
-        } else {
-          console.log(`ok  ${page.url} at ${WIDTH}px, ${theme} theme: ` +
-            `scrollWidth ${seen.scrollWidth} <= ${seen.viewport}, ` +
-            `${seen.contentElements} elements drawn`);
-        }
+        judgeWidth(where, page.url, WIDTH, theme, seen);
       }
     }
   }
@@ -1215,7 +1245,8 @@ try {
    halfway, a pane list that shrank back to the one page this check started
    life with — would otherwise report every pane it did reach as fitting and
    exit 0 on a page count nobody looked at. */
-const expectedProbes = PAGES.length * WIDTHS.length * THEMES.length;
+const expectedReferenceProbes = WIDTHS.length * THEMES.length;
+const expectedProbes = PAGES.length * expectedReferenceProbes + expectedReferenceProbes;
 if (measured.size === 0) {
   failures.push('no pane was measured at all: every page failed before its width was read.');
 } else if (measured.size !== PAGES.length) {
@@ -1224,11 +1255,16 @@ if (measured.size === 0) {
     `Never measured: ${missing.join(', ')}.`);
 }
 if (probes !== expectedProbes) {
-  failures.push(`${expectedProbes} page loads were due (${PAGES.length} panes x ${WIDTHS.length} ` +
+  failures.push(`${expectedProbes} page loads were due (panes and reference x ${WIDTHS.length} ` +
     `widths x ${THEMES.length} themes) and ${probes} were read.`);
+}
+if (referenceProbes !== expectedReferenceProbes) {
+  failures.push(`${REFERENCE.url}: ${referenceProbes} of ${expectedReferenceProbes} reference layouts ` +
+    'reached the width assertion.');
 }
 
 console.log(`\nSwept ${measured.size} of the ${PAGES.length} panes ${REGISTRY} declares, ` +
+  `and ${referenceProbes} of ${expectedReferenceProbes} reference layouts, ` +
   `at ${WIDTHS.join('px and ')}px, in the ${THEMES.join(' and ')} themes: ` +
   `${probes} page loads measured.`);
 
@@ -1241,5 +1277,5 @@ if (failures.length) {
   process.exit(1);
 }
 
-console.log('Every pane fits ' + WIDTHS.join('px and ') + 'px in both themes.');
+console.log('Every pane and the reference shell fit ' + WIDTHS.join('px and ') + 'px in both themes.');
 process.exit(0);
