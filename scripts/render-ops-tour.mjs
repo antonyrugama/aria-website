@@ -426,9 +426,11 @@ const TOUR_STATE = `(() => {
     const layers = (el) => getComputedStyle(el).boxShadow
       .split(/,(?![^(]*\\))/).map((l) => l.trim());
     const colour = (l) => (l.match(/rgba?\\([^)]*\\)/) || [''])[0];
-    const edge = (l) => l.replace(/rgba?\\([^)]*\\)/, '').trim().replace(/\\s+/g, ' ');
+    const edge = (l) => l.replace(/rgba?\\([^)]*\\)/, '').replace('inset', '').trim().replace(/\\s+/g, ' ');
     const ring = colour(layers(card).find((l) => /inset/.test(l)) || '');
-    const have = (xy) => layers(nav).some((l) => colour(l) === ring && edge(l) === 'inset ' + xy + ' 0px 0px');
+    /* Chrome reports a layer as "<colour> <x> <y> <blur> <spread> inset". */
+    const have = (xy) => layers(nav).some((l) => /inset/.test(l) && colour(l) === ring
+      && edge(l) === xy + ' 0px 0px');
     const c = card.getBoundingClientRect();
     const n = nav.getBoundingClientRect();
     const cs = getComputedStyle(card);

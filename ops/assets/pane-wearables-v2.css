@@ -78,7 +78,7 @@
 .ws-gap {
   align-items: center;
   justify-content: center;
-  border: 1px dashed var(--ink-3);
+  border: 1px solid var(--ink-3);
   border-radius: 3px;
 }
 .ws-gap-mark, .ws-key { font-size: 11px; font-weight: 600; color: var(--ink-2); line-height: 1; }
@@ -89,12 +89,14 @@
   display: inline-grid;
   place-items: center;
   width: 14px; height: 14px;
-  border: 1px dashed var(--ink-3);
+  border: 1px solid var(--ink-3);
   border-radius: 3px;
 }
+/* Each kind of day that is not a column sets its own border, so the three
+   read apart without colour: no snapshot is dashed, a snapshot still due is
+   dotted, and a real snapshot that counted no active connection is solid. */
+.ws-missing { border-style: dashed; }
 .ws-pending { border-style: dotted; }
-/* A real snapshot that counted no active connection: solid, where the two
-   days with no reading are dashed or dotted. */
 .ws-zero { border-style: solid; }
 .ws-scope { margin-bottom: 4px; }
 .ws-latest { padding: 0 18px 16px; }
