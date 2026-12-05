@@ -751,8 +751,11 @@ async function readCard(box, fillL) {
      out-of-view capture without retrying a genuinely blank bar.
 
    The `covered` probe checks three points along the meter's centre line
-   before the screenshot. It reports off-screen or obstructed hits directly;
-   it does not distinguish their captured pixels from a bar. */
+   before the screenshot. Removing the scroll reported three off-screen
+   points on dark Usage's first meter (T11). Requesting start alignment
+   instead passed with and without the probe; T14 does not exercise
+   occlusion on this layout. The probe diagnoses viewport hit-test failures
+   before the pixel assertions; it does not classify the captured pixels. */
 function focusMeter(idx) {
   return `(function () {
   var el = document.querySelectorAll('.meter')[${idx}];

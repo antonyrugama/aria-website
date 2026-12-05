@@ -149,8 +149,8 @@ const BATTERY = [
     apply: (s) => replaceOnce(s, 'captureBeyondViewport: false, clip }', 'captureBeyondViewport: true, clip }')
   },
   {
-    id: 'T14', file: TARGET, expect: 'KILL',
-    why: 'Attempts to align the meter with the viewport top instead of centring it, so the probe can name a sticky header if it intersects a sample point. This tests the early hit-test diagnostic, not whether the subsequent pixel assertions would silently accept an occluder. The start-aligned variant with the probe bypassed passed all 13 assertions on #188; it is not evidence that the screenshot contained a header.',
+    id: 'T14', file: TARGET, expect: 'GREEN',
+    why: 'Requests start alignment instead of centring. Kept as a green because this layout does not put a sticky header over a sampled point: all 13 assertions passed on #188, with and without the probe. This payload does not exercise the occlusion diagnostic.',
     apply: (s) => replaceOnce(s, "el.scrollIntoView({ block: 'center', inline: 'nearest' });",
       "el.scrollIntoView({ block: 'start', inline: 'nearest' });")
   },
