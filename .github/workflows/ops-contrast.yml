@@ -96,9 +96,8 @@ jobs:
       - name: Confirm the runner has a browser
         run: |
           google-chrome --version || chromium --version
-      # --verbose prints the per-pass counts. They are the thing to read in
-      # this log: 203-206 text sites and 26 focus indicators in each of the
-      # eight passes. A pass reporting zero has measured nothing and would
+      # --verbose prints the text-site and focus-indicator counts for each
+      # pass. A pass reporting zero has measured nothing and would
       # otherwise look exactly like a pass that found no defects.
       - name: Measure every text site against WCAG AA and every focus ring against 1.4.11
         run: node scripts/check-ops-contrast.mjs --verbose

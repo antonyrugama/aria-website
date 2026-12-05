@@ -60,7 +60,7 @@
  *
  *   3. A PARSER THAT CANNOT READ A COLOUR MUST SAY SO, NEVER SKIP. Chromium
  *      serialises color-mix() as `color(srgb r g b / a)`. The monorepo's parser
- *      understood only rgb(), so 40 text sites were dropped in silence and 10
+ *      understood only rgb(), so text sites were dropped in silence and some
  *      real AA failures went with them (monorepo #10255). parseColor here reads
  *      both, and anything else is REFUSED BY NAME and fails the run.
  *
@@ -3038,7 +3038,7 @@ async function selfTest() {
 
        The BOUND is a different thing from the brackets and is still written
        down: ONE byte, not the half-byte the constant is set at, because
-       asserting `GAMUT_SLACK === 0.5 / 255` would be the constant checking
+       asserting the literal value of GAMUT_SLACK would be the constant checking
        itself. A byte is the independent contract — a slack this small can
        only be a rounding allowance on a value that should have landed in
        gamut, where one at 0.05 is a gamut policy wearing a rounding
@@ -3055,7 +3055,7 @@ async function selfTest() {
        there. (The `wide` fixture IS negative, but it is refused before the
        clamp ever runs, which is the point of it.) The lower half is pinned
        against arithmetic instead of against a rendered colour: -0.0019 is in
-       gamut by GAMUT_SLACK, so it must parse, and -0.0019 x 255 is -0.4845,
+       gamut by less than the parser's slack, so it must parse, and -0.0019 x 255 is -0.4845,
        which must come back as the byte 0. That is a statement about Math.max,
        not about this file's model of colour, so a literal is not circular
        here the way it would be for the gate.
