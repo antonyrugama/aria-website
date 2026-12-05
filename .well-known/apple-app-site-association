@@ -3,18 +3,19 @@
     "apps": [],
     "details": [
       {
+        "appID": "2V636U3DWT.com.stadiora.liftwitharia",
+        "paths": ["/j/*"]
+      },
+      {
         "appID": "2V636U3DWT.com.aria.mobile",
         "paths": [
           "/auth/reset-password",
           "/auth/reset-password/*",
           "/auth/reset-password?*",
           "/invites/*",
-          "/i/*"
+          "/i/*",
+          "/j/*"
         ]
-      },
-      {
-        "appID": "2V636U3DWT.com.stadiora.liftwitharia",
-        "paths": ["/j/*"]
       }
     ]
   }

@@ -83,7 +83,10 @@ test('404.html carries every element the landing script drives, and shows not-fo
   assert.match(html, /<meta name="robots" content="noindex">/);
 });
 
-test('iOS universal-link paths for the invite landing stay in the AASA', () => {
-  const paths = JSON.parse(read('.well-known/apple-app-site-association')).applinks.details[0].paths;
-  assert.ok(paths.includes('/invites/*') && paths.includes('/i/*'));
+test('iOS invite links stay with Run with Aria and team links prefer Athletics', () => {
+  const { details } = JSON.parse(read('.well-known/apple-app-site-association')).applinks;
+  const aria = details.find(({ appID }) => appID === '2V636U3DWT.com.aria.mobile');
+  assert.ok(aria?.paths.includes('/invites/*') && aria.paths.includes('/i/*'));
+  assert.ok(aria.paths.includes('/j/*'));
+  assert.equal(details.find(({ paths }) => paths.includes('/j/*'))?.appID, '2V636U3DWT.com.stadiora.liftwitharia');
 });
