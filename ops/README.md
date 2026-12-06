@@ -858,13 +858,18 @@ set of constraints:
   page.** The Guardian links card reads `GET /api/ops/users/<reference>/guardian-links` and lists
   each link's relationship, organizations, status and dates, 50 at a time, with a Load more
   control that follows `nextOffset`. A viewer gets a note instead: no read is sent and no control
-  is drawn. Each link that has not ended has an End link button. It asks for one of three reasons
-  (support request, safety, account error), then asks again before it sends
+  is drawn. Only an active link has an End link button: a pending link was never accepted, so the
+  server always refuses to end it, and an ended one has nothing to end. The button asks for one of
+  three reasons (support request, safety, account error), then asks again before it sends
   `DELETE /api/ops/guardian-links/<relationshipId>` with that reason and nothing else. The
   endpoint needs fresh authentication, so the session may prompt for the password first. The
-  server answers 204, and the card reads the list again rather than trusting its own copy. A link
-  that is already gone, a paused ending and a changed guardian authority each get their own
-  message, and the confirmation stays open so nothing is lost. This ends a link, not an account.
+  server answers 204, and the card reads the list again rather than trusting its own copy. If that
+  read fails, the card keeps saying the link ended, draws the row as ended, and offers a Try again
+  that repeats the read and never the write. Only the latest read may paint, so an older answer
+  that arrives late cannot bring an ended link back to Active. A link that is already gone, a
+  paused ending and a changed guardian authority each get their own message, and the confirmation
+  stays open so nothing is lost. Dates outside the current year show their year. This ends a
+  link, not an account.
 
 The shared filter bar round trips through the querystring, so a pane reads a selection rather
 than inventing one. A pane listens on `window` for two events, both dispatched by
@@ -2786,6 +2791,25 @@ and `.badge-info` the next at 5.457. Every other pairing was 5.657 or better.
 
 What measures contrast now is `scripts/check-ops-contrast.mjs`, on the rendered page rather than
 from the tokens; the section after next is about what it can and cannot see.
+
+## After a deploy: guardian links smoke check
+
+Run this once, after the Aria API serving the guardian-link routes (Stadiora/Aria#20038) is live
+and the site with the Guardian links card is published. Use a synthetic user (a designated test
+account with at least one guardian link), never a real athlete's account.
+
+1. **Owner sees the list.** Sign in to `/ops/` as an owner, look up the synthetic user, and open
+   it. The Guardian links card lists the links with relationship, organizations, status and dates.
+   The network tab shows `GET /api/ops/users/<reference>/guardian-links?limit=50&offset=0`
+   answering 200. A pending link has no End link button; an active one does.
+2. **Viewer sees no End.** Sign in as an Ops viewer and open the same user. The card says it is
+   visible to owners and operators, no End link button is drawn, and no `guardian-links` request
+   is sent.
+3. **No auth is refused.** `curl -i https://<ops-api-host>/api/ops/users/<reference>/guardian-links`
+   with no `Authorization` header answers `401`.
+
+If step 1 shows "Could not load guardian links" with a 404, the API is not live yet: wait, do not
+republish the site. The card only reads, and ending a link is not part of the check.
 
 ## Working on it locally
 

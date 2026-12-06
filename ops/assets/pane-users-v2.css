@@ -351,6 +351,8 @@ a.u-link { padding: 0; }
   background: color-mix(in srgb, var(--rose) 10%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rose) 30%, transparent);
 }
+.u-gread { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; font-size: 14px; color: var(--ink-2); }
+.u-gread.hidden { display: none; }
 .u-gend { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding-top: 4px; }
 .u-gend-panel { display: flex; flex-direction: column; gap: 10px; align-self: stretch; }
 .u-gend-step { display: flex; flex-direction: column; gap: 10px; }

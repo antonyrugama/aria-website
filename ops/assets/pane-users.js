@@ -1439,8 +1439,16 @@
     return value ? dotWord('', words(value)) : h('span', { className: 'u-dim', text: 'Status not reported' });
   }
 
+  /* A history list spans years, so a date outside the current one carries its
+     year: "Sep 1, 2025, 16:45 UTC". */
   function linkDate(iso) {
     var text = stamp(iso);
+    if (text) {
+      var year = new Date(parseTime(iso)).getUTCFullYear();
+      if (year !== new Date().getUTCFullYear()) {
+        text = text.replace(/^([A-Za-z]+ \d+),/, '$1, ' + year + ',');
+      }
+    }
     return h('span', { className: text ? '' : 'u-dim', text: text ? text + ' UTC' : 'Not reported' });
   }
 
@@ -1464,15 +1472,31 @@
     }
 
     var notice = h('p', { className: 'u-gnote hidden', tabindex: '-1' });
+    /* A failed read is told apart from the outcome of a write: the notice above
+       keeps what the operator did, this line says only that the list could not
+       be read again, and offers the read, never the write. */
+    var readText = h('span', { role: 'status' });
+    var readRetry = h('button', { className: 'btn btn-sm', type: 'button', text: 'Try again' });
+    var readLine = h('div', { className: 'u-gread hidden' }, [readText, readRetry]);
     var region = h('div');
     var moreBtn = h('button', { className: 'btn btn-sm hidden', type: 'button', text: 'Load more' });
     body.appendChild(notice);
+    body.appendChild(readLine);
     body.appendChild(region);
     body.appendChild(h('div', { className: 'u-acts' }, [moreBtn]));
 
     var links = [];
     var nextOffset = null;
     var list = null;
+    /* What this card has learned about a link that the list on screen may not
+       yet say: 'ended' after a 204, 'gone' after a 404. Kept until a read that
+       is still current answers, so a failed or stale refresh cannot bring back
+       an Active status or an End button. */
+    var settled = {};
+    /* Every read takes a number; only the latest may paint. */
+    var readSeq = 0;
+    var readState = null;
+    var retryRead = null;
 
     function live() { return mine === linksSeq; }
 
@@ -1486,6 +1510,22 @@
       notice.textContent = '';
       notice.className = 'u-gnote hidden';
     }
+
+    function showReadProblem(text, mode) {
+      readText.textContent = text;
+      retryRead = function () { load(mode); };
+      readLine.className = 'u-gread';
+    }
+
+    function clearReadProblem() {
+      retryRead = null;
+      readText.textContent = '';
+      readLine.className = 'u-gread hidden';
+    }
+
+    readRetry.addEventListener('click', function () {
+      if (retryRead) retryRead();
+    });
 
     function loadingBlock() {
       return h('div', {}, [
@@ -1607,8 +1647,10 @@
         }).then(function () {
           if (!live()) return;
           var said = 'Guardian link ' + id + ' ended.';
+          settled[id] = 'ended';
           setNotice(said, false);
           shell.announce(said);
+          paint(false);
           return load('refresh').then(function () {
             if (live()) notice.focus();
           });
@@ -1620,7 +1662,9 @@
           if (err && err.code === 'ops_guardian_link_unavailable') {
             /* Somebody else got there first, or it never was open. The list is
                stale either way, so it is read again. */
+            settled[id] = 'gone';
             setNotice('Guardian link ' + id + ' is no longer available or has already ended.', true);
+            paint(false);
             load('refresh');
             return;
           }
@@ -1632,6 +1676,8 @@
     }
 
     function linkRow(link) {
+      var known = settled[link.relationshipId];
+      if (known === 'ended') link = Object.assign({}, link, { status: 'ended' });
       var rows = h('dl', { className: 'u-rows' }, [
         dataRow('Organizations', organizationsValue(link.organizations)),
         dataRow('Created', linkDate(link.createdAt))
@@ -1646,7 +1692,13 @@
         ]),
         rows
       ]);
-      if (link.status !== 'ended') li.appendChild(endControl(link));
+      /* The server ends only a link that is active: a pending one was never
+         accepted, so its End is always refused and the list would read the same
+         again. Unknown statuses are not guessed at either. */
+      if (link.status === 'active' && !known) li.appendChild(endControl(link));
+      else if (known === 'gone') {
+        li.appendChild(h('p', { className: 'u-dim', text: 'No longer available to end.' }));
+      }
       return li;
     }
 
@@ -1668,7 +1720,9 @@
     }
 
     function setMore() {
-      moreBtn.removeAttribute('disabled');
+      var busy = readState && readState.mode === 'refresh' && !readState.done;
+      if (busy) moreBtn.setAttribute('disabled', 'disabled');
+      else moreBtn.removeAttribute('disabled');
       if (nextOffset === null) moreBtn.classList.add('hidden');
       else moreBtn.classList.remove('hidden');
     }
@@ -1676,21 +1730,28 @@
     /* first   the initial read: skeleton, then the list or an error card
        more    the next page, appended under what is already open
        refresh the list again after an end, as many rows as are already loaded,
-               with the old list left in place until the new one arrives */
+               with the old list left in place until the new one arrives
+
+       A read that is no longer the latest is dropped whole, so an older answer
+       cannot overwrite a newer one, whichever order they come back in. */
     function load(mode) {
       var offset = mode === 'more' && nextOffset !== null ? nextOffset : 0;
       var limit = mode === 'refresh' ? Math.min(LINK_PAGE_MAX, Math.max(LINK_PAGE, links.length)) : LINK_PAGE;
+      var state = { id: ++readSeq, mode: mode, done: false };
+      readState = state;
+      function current() { return live() && readState === state; }
+      clearReadProblem();
       if (mode === 'first') {
         clear(region);
         region.appendChild(loadingBlock());
         moreBtn.classList.add('hidden');
       }
-      if (mode === 'more') moreBtn.setAttribute('disabled', 'disabled');
+      if (mode === 'more' || mode === 'refresh') moreBtn.setAttribute('disabled', 'disabled');
 
       return session.call('/api/ops/users/' + encodeURIComponent(reference) + '/guardian-links', {
         query: { limit: limit, offset: offset }
       }).then(function (payload) {
-        if (!live()) return;
+        if (!current()) return;
         var data = payload && payload.data;
         if (!data || !Array.isArray(data.links)) {
           var bad = new Error('unreadable');
@@ -1700,6 +1761,7 @@
         var page = data.links.filter(usable);
         var next = typeof data.nextOffset === 'number' && isFinite(data.nextOffset) && data.nextOffset > offset
           ? data.nextOffset : null;
+        state.done = true;
         if (mode === 'more') {
           links = links.concat(page);
           if (!list) paint(false);
@@ -1707,24 +1769,27 @@
           shell.announce(plural(page.length, 'more guardian link'));
         } else {
           links = page;
+          settled = {};
           paint(mode === 'first');
         }
         nextOffset = next;
         setMore();
       }).catch(function (err) {
-        if (!live()) return;
+        if (!current()) return;
+        state.done = true;
         if (mode === 'first') {
           clear(region);
           region.appendChild(errorBlock(err));
         } else {
-          setNotice((mode === 'more' ? 'Could not load more guardian links. ' : 'Could not refresh the list. ') +
-            linkReadMessage(err), true);
+          showReadProblem((mode === 'more' ? 'Could not load more guardian links. ' : 'Could not refresh the list. ') +
+            linkReadMessage(err), mode);
           setMore();
         }
       });
     }
 
     moreBtn.addEventListener('click', function () {
+      if (readState && !readState.done) return;
       clearNotice();
       load('more');
     });

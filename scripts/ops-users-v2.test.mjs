@@ -230,6 +230,7 @@ async function boot(options) {
          reads differently once a link has been ended. */
       if (hit.respond) {
         const out = hit.respond(calls[calls.length - 1], calls);
+        if (out.promise) return out.promise;
         return out.error ? Promise.reject(out.error) : Promise.resolve({ data: out.data });
       }
       if (hit.pending) return new Promise(() => {});
@@ -1305,6 +1306,11 @@ const readCalls = (dom) => dom.calls.filter((c) => /\/guardian-links$/.test(c.en
 const endCalls = (dom) => dom.calls.filter((c) => /\/guardian-links\/\d+$/.test(c.endpoint));
 const button = (root, label) => buttons(root).find((b) => allText(b).trim() === label);
 const noteOf = (dom) => byClass(guardianCard(dom), 'u-gnote')[0];
+/* Drawn means no ancestor up to the row carries the hidden class. */
+const shown = (node, root) => {
+  for (let n = node; n && n !== root.parentNode; n = n.parentNode) if (hasClass(n, 'hidden')) return false;
+  return true;
+};
 const apiError = (status, code, extra) => Object.assign(new Error(code), { name: 'OpsApiError', status, code }, extra);
 
 async function chooseReason(row, value) {
@@ -1365,7 +1371,7 @@ test('guardian links: loading is a status, an account with none says so, and a f
   assert.match(allText(guardianCard(failing)), /Could not load guardian links\./);
   assert.equal(linkRows(failing).length, 0, 'a failed read drew rows');
   healthy = true;
-  button(guardianCard(failing), 'Try again').dispatch('click');
+  button(byClass(guardianCard(failing), 'u-gerr')[0], 'Try again').dispatch('click');
   await flush();
   assert.equal(readCalls(failing).length, 2);
   assert.equal(linkRows(failing).length, 3);
@@ -1391,7 +1397,7 @@ test('guardian links: another page is read from nextOffset and appended, and the
   assert.ok(hasClass(button(guardianCard(dom), 'Load more'), 'hidden'));
 });
 
-test('a viewer is never sent the read and is given no End control; an owner and an operator get one on each open link', async () => {
+test('a viewer is never sent the read and is given no End control; an owner and an operator get one on each active link only', async () => {
   const viewer = await openAccount({ role: 'viewer' });
   assert.equal(readCalls(viewer).length, 0, 'a viewer was sent the guardian links read');
   assert.match(allText(guardianCard(viewer)), /visible to owners and operators/);
@@ -1401,7 +1407,7 @@ test('a viewer is never sent the read and is given no End control; an owner and 
   for (const role of ['owner', 'operator']) {
     const dom = await openAccount({ role });
     assert.ok(button(linkRow(dom, 301), 'End link'), `no End control for an active link at ${role}`);
-    assert.ok(button(linkRow(dom, 302), 'End link'), `no End control for a pending link at ${role}`);
+    assert.equal(button(linkRow(dom, 302), 'End link'), undefined, `a pending link offered End at ${role}; the server always refuses it`);
     assert.equal(button(linkRow(dom, 303), 'End link'), undefined, `an ended link offered End at ${role}`);
   }
 });
@@ -1482,6 +1488,11 @@ test('every way an end can fail says so, keeps the link, and never claims succes
     assert.ok(!dom.announced.includes('Guardian link 301 ended.'), `${error.code} announced success`);
     assert.equal(button(row, 'Confirm end link').getAttribute('disabled'), null, `${error.code} left the control disabled`);
     assert.ok(button(linkRow(dom, 301), 'Back'), `${error.code} closed the confirmation`);
+    for (const [name, node] of [['the refusal', findAll(row, (n) => hasClass(n, 'reveal-problem') && allText(n).trim() !== '')[0]],
+      ['Confirm end link', button(row, 'Confirm end link')], ['Back', button(row, 'Back')]]) {
+      assert.ok(node, `${error.code}: ${name} is missing`);
+      assert.ok(shown(node, row), `${error.code}: ${name} was hidden, so the operator cannot read the refusal or retry`);
+    }
   }
 });
 
@@ -1511,4 +1522,124 @@ test('a 204 is a success for the transport, not an unreadable body', async () =>
 
   sandbox.fetch = () => Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve('') });
   await assert.rejects(sandbox.OpsApi.request('/api/ops/x'), (e) => e.code === 'ops_bad_response');
+});
+
+const twoActive = (f) => { f.links[1].status = 'active'; };
+const endedIn = (ids) => (f) => {
+  twoActive(f);
+  f.links.forEach((l) => { if (ids.has(l.relationshipId)) Object.assign(l, { status: 'ended', endedAt: '2026-09-20T05:00:00.000Z' }); });
+};
+const confirmEnd = async (dom, id) => {
+  const row = linkRow(dom, id);
+  await chooseReason(row, 'safety');
+  button(row, 'Confirm end link').dispatch('click');
+  await flush();
+};
+const readLineOf = (dom) => byClass(guardianCard(dom), 'u-gread')[0];
+
+test('a refresh that fails after an end keeps the ended outcome, makes the row inert, and retries the read only', async () => {
+  const ended = new Set();
+  let failing = true;
+  const dom = await openAccount({
+    end: { respond: (call) => { ended.add(Number(call.endpoint.split('/').pop())); return { data: null }; } },
+    guardianLinks: {
+      respond: (call, calls) => (ended.size && failing && calls.filter((c) => /guardian-links$/.test(c.endpoint)).length > 1
+        ? { error: apiError(503, 'ops_unreachable', { message: 'Could not reach the operations API.' }) }
+        : { data: linksFixture(endedIn(ended)) }),
+    },
+  });
+  await confirmEnd(dom, 301);
+
+  assert.match(allText(noteOf(dom)), /Guardian link 301 ended\./, 'the refresh failure replaced the confirmed end');
+  assert.ok(!hasClass(noteOf(dom), 'hidden'));
+  assert.ok(!hasClass(noteOf(dom), 'is-bad'), 'the confirmed end was drawn as a failure');
+  assert.match(allText(readLineOf(dom)), /Could not refresh the list\./);
+  assert.match(allText(linkRow(dom, 301)), /Ended/, 'the ended link still reads Active');
+  assert.equal(button(linkRow(dom, 301), 'End link'), undefined, 'the stale row is still actionable');
+
+  failing = false;
+  button(readLineOf(dom), 'Try again').dispatch('click');
+  await flush();
+  assert.equal(endCalls(dom).length, 1, 'the retry repeated the write');
+  assert.ok(hasClass(readLineOf(dom), 'hidden'), 'the refresh line stayed after the read worked');
+  assert.match(allText(linkRow(dom, 301)), /Ended/);
+  assert.match(allText(noteOf(dom)), /Guardian link 301 ended\./);
+});
+
+test('a 404 outcome survives a failed follow-up read, and the stale row offers no End', async () => {
+  const dom = await openAccount({
+    end: { error: apiError(404, 'ops_guardian_link_unavailable') },
+    guardianLinks: {
+      respond: (call, calls) => (calls.filter((c) => /guardian-links$/.test(c.endpoint)).length > 1
+        ? { error: apiError(503, 'ops_unreachable', { message: 'Could not reach the operations API.' }) }
+        : { data: linksFixture() }),
+    },
+  });
+  await confirmEnd(dom, 301);
+  assert.match(allText(noteOf(dom)), /Guardian link 301 is no longer available or has already ended\./);
+  assert.match(allText(readLineOf(dom)), /Could not refresh the list\./);
+  assert.equal(button(linkRow(dom, 301), 'End link'), undefined, 'a link the server called unavailable still offers End');
+  assert.ok(button(readLineOf(dom), 'Try again'));
+});
+
+test('an older refresh that lands last cannot bring back Active or the End button', async () => {
+  const ended = new Set();
+  let releaseFirst;
+  const dom = await openAccount({
+    end: { respond: (call) => { ended.add(Number(call.endpoint.split('/').pop())); return { data: null }; } },
+    guardianLinks: {
+      respond: (call, calls) => {
+        const n = calls.filter((c) => /guardian-links$/.test(c.endpoint)).length;
+        const data = linksFixture(endedIn(ended));
+        if (n === 2) return { promise: new Promise((resolve) => { releaseFirst = () => resolve({ data }); }) };
+        return { data: n === 1 ? linksFixture(twoActive) : data };
+      },
+    },
+  });
+  await confirmEnd(dom, 301);
+  await confirmEnd(dom, 302);
+  assert.match(allText(linkRow(dom, 302)), /Ended/);
+  releaseFirst();
+  await flush();
+  assert.match(allText(linkRow(dom, 301)), /Ended/);
+  assert.match(allText(linkRow(dom, 302)), /Ended/, 'an older snapshot put the second link back to Active');
+  assert.equal(button(linkRow(dom, 302), 'End link'), undefined, 'an older snapshot restored the End button');
+  assert.equal(findAll(guardianCard(dom), (n) => n.tagName === 'BUTTON' && allText(n).trim() === 'End link').length, 0);
+});
+
+test('a Load more that is still out when a refresh lands is dropped, and Load more works again', async () => {
+  let releaseMore;
+  const dom = await openAccount({
+    end: { data: null },
+    guardianLinks: {
+      respond: (call) => {
+        if ((call.query || {}).offset === 50) {
+          const data = { links: [{ relationshipId: 401, relationship: 'other', status: 'active', organizations: [], createdAt: '2026-10-01T00:00:00.000Z', endedAt: null }], nextOffset: null };
+          return { promise: new Promise((resolve) => { releaseMore = () => resolve({ data }); }) };
+        }
+        return { data: linksFixture((f) => { f.nextOffset = 50; }) };
+      },
+    },
+  });
+  button(guardianCard(dom), 'Load more').dispatch('click');
+  await flush();
+  await confirmEnd(dom, 301);
+  releaseMore();
+  await flush();
+  assert.equal(linkRows(dom).length, 3, 'a page requested before the refresh was appended after it');
+  assert.equal(button(guardianCard(dom), 'Load more').getAttribute('disabled'), null);
+});
+
+test('a date outside the current year shows its year; one inside it does not', async () => {
+  const dom = await openAccount({
+    guardianLinks: {
+      data: linksFixture((f) => {
+        Object.assign(f.links[2], { createdAt: '2025-03-14T08:00:00.000Z', endedAt: '2025-12-31T23:30:00.000Z' });
+      }),
+    },
+  });
+  const old = allText(linkRow(dom, 303));
+  assert.match(old, /Mar 14, 2025, 08:00 UTC/);
+  assert.match(old, /Dec 31, 2025, 23:30 UTC/);
+  assert.match(allText(linkRow(dom, 301)), /Aug 2, 09:30 UTC/);
 });
