@@ -14,7 +14,8 @@
 
      live                   the ledger, per provider and per app
      degraded               the same, with the figures that over-count while
-                            the ledger is behind hidden and saying so
+                            the ledger is behind hidden, in the tiles and in
+                            the ledger's provider rows, and saying so
      empty_no_runs          no runs with connections active: a stalled
                             pipeline, drawn as a problem
      empty_no_connections   no runs and nobody connected: zero is true, drawn
@@ -27,7 +28,12 @@
    carry; a run carries the app that sent it (`appVariant`), or none when the
    server started it. Both controls act on the answer already read: the route
    sends both windows and every app in one response. Neither reaches the
-   freshness chart, which is kept per provider only. */
+   freshness chart, which is kept per provider only.
+
+   A provider the hero names can be opened from its ledger row: that scopes
+   the two failure sections, causes and runs, to it in place. The route
+   already sends `provider` on each of its newest 50 failed runs, so this is
+   a read of the answer in hand, and the 50 stay the limit. */
 
 (function (global) {
   'use strict';
@@ -193,7 +199,7 @@
     return app === 'all' || group.appVariant === app;
   }
 
-  function view(data, picked) {
+  function view(data, picked, degraded) {
     var windowSpec = WINDOWS.filter(function (w) { return w.v === picked.window; })[0] || WINDOWS[0];
     var runs = (data.runs && data.runs[windowSpec.key]) || {};
     var groups = list(runs.groups);
@@ -230,7 +236,7 @@
         })
       };
     });
-    providers.forEach(function (p) { p.status = providerStatus(p, picked.app); });
+    providers.forEach(function (p) { p.status = providerStatus(p, picked.app, degraded); });
 
     return {
       windowSpec: windowSpec,
@@ -240,12 +246,15 @@
     };
   }
 
-  function providerStatus(p, app) {
+  function providerStatus(p, app, degraded) {
     var t = p.totals;
     var active = p.connection ? num(p.connection.activeConnections) : 0;
     if (t.runs === 0) {
       if (app !== 'all' && p.serverOnly) return { tone: 'quiet', word: 'Server runs, no app' };
       if (app !== 'all') return { tone: 'quiet', word: 'No runs from ' + appLabel(app) };
+      /* While the ledger is behind, no run so far is not no run: the run may
+         simply not have landed yet. */
+      if (active > 0 && degraded) return { tone: 'quiet', word: 'No runs so far' };
       if (active > 0) return { tone: 'bad', word: 'No runs' };
       return { tone: 'quiet', word: 'No connections' };
     }
@@ -298,7 +307,8 @@
 
   S.definePane('wearables', function (content) {
     var region = S.region(content);
-    var picked = { app: 'all', window: '24h' };
+    var picked = { app: 'all', window: '24h', provider: null };
+    var focusNext = null;
     var loadToken = 0;
     var data = null;
 
@@ -362,13 +372,14 @@
         region.failed({ code: 'ops_bad_response' }, load);
         return;
       }
-      var v = view(body, picked);
       var degraded = state === 'degraded';
+      var v = view(body, picked, degraded);
       var page = h('div', { className: 'stack' });
       page.appendChild(hero(body, v, degraded));
       page.appendChild(tiles(body, v, degraded));
-      page.appendChild(ledgerBand(v));
+      page.appendChild(ledgerBand(body, v, degraded));
       page.appendChild(freshnessBand(body));
+      if (picked.provider) page.appendChild(scopeBand(body, v));
       var lower = h('div', { className: 'grid g2' });
       lower.appendChild(skipBand(body));
       lower.appendChild(causesBand(body));
@@ -376,6 +387,7 @@
       page.appendChild(failedBand(body));
       if (degraded) region.degraded(page);
       else region.show(page);
+      settleFocus(page);
     }
 
     /* ---------------------------------------------------------- the states */
@@ -479,9 +491,11 @@
 
     /* ---------------------------------------------------------- the ledger */
 
-    function ledgerBand(v) {
-      var section = S.band('Sync-run ledger',
-        v.windowSpec.words + '. Failed includes rate-limited and stale runs.');
+    function ledgerBand(body, v, degraded) {
+      var section = S.band('Sync-run ledger', degraded
+        ? v.windowSpec.words + '. The ledger is behind: run counts are so far, and silent and lag figures are hidden.'
+        : v.windowSpec.words + '. Failed includes rate-limited and stale runs.');
+      var failures = keptFailures(body);
       var card = S.card();
       var table = h('table', { className: 'tbl ws-ledger' });
       table.appendChild(h('caption', { className: 'sr', text: 'Sync runs per provider and app, ' + v.windowSpec.words }));
@@ -494,17 +508,22 @@
       v.providers.forEach(function (p) {
         var tbody = h('tbody', { 'data-provider': p.id });
         var conn = p.connection;
+        /* Silent and lag are read against a ledger that is behind, so while it
+           is, they are withheld here exactly as the tiles withhold them. */
         var facts = conn
-          ? fmt.plural(num(conn.activeConnections), 'active connection') +
-            ' \u00b7 silent 2d+ ' + fmt.int(num(conn.silent)) +
-            ' \u00b7 lag p95 ' + lag(conn.lagP95Seconds)
+          ? fmt.plural(num(conn.activeConnections), 'active connection') + (degraded
+            ? ' \u00b7 silent and lag hidden while the ledger is behind'
+            : ' \u00b7 silent 2d+ ' + fmt.int(num(conn.silent)) +
+              ' \u00b7 lag p95 ' + lag(conn.lagP95Seconds))
           : 'No active connections';
-        tbody.appendChild(h('tr', { className: 'ws-provider' }, [
-          h('th', { scope: 'rowgroup', colspan: '8' }, [
-            h('span', { className: 't-main', text: providerLabel(p.id) }),
-            h('span', { className: 't-sub ws-facts', text: facts })
-          ])
-        ]));
+        var heading = h('th', { scope: 'rowgroup', colspan: '8' }, [
+          h('span', { className: 't-main', text: providerLabel(p.id) }),
+          h('span', { className: 't-sub ws-facts', text: facts })
+        ]);
+        var named = p.status.tone === 'bad' || p.status.tone === 'warn';
+        var hasFailures = failures.some(function (run) { return run.provider === p.id; });
+        if (named && hasFailures) heading.appendChild(scopeButton(p.id));
+        tbody.appendChild(h('tr', { className: 'ws-provider' }, [heading]));
         if (!p.groups.length) {
           tbody.appendChild(h('tr', {}, [
             h('td', { colspan: '7', className: 'muted', text: noRunsWords(p) }),
@@ -513,7 +532,7 @@
         }
         p.groups.forEach(function (g) {
           var failed = failedOf(g);
-          var groupStatus = providerStatus({ totals: groupTotals(g), connection: conn, serverOnly: false }, 'all');
+          var groupStatus = providerStatus({ totals: groupTotals(g), connection: conn, serverOnly: false }, 'all', degraded);
           tbody.appendChild(h('tr', {}, [
             h('th', { scope: 'row', text: appLabel(g.appVariant) }),
             td(fmt.int(g.runs), true),
@@ -723,8 +742,16 @@
 
     /* ---------------------------------------------------------- the failures */
 
+    /* The newest 50, narrowed to the app. Every row carries its provider, so
+       the provider scope below is a filter on this list, not another read. */
     function keptFailures(body) {
       return list(body.failedRuns).filter(function (run) { return appKeeps(picked.app, run); });
+    }
+
+    function scopedFailures(body) {
+      return keptFailures(body).filter(function (run) {
+        return !picked.provider || run.provider === picked.provider;
+      });
     }
 
     function causeOf(run) {
@@ -732,42 +759,178 @@
       return run.status === 'stale' ? 'stale (never closed)' : 'no code';
     }
 
-    function causesBand(body) {
-      var runs = keptFailures(body);
-      var section = S.band('Why they failed', 'The newest ' + fmt.int(list(body.failedRuns).length) +
-        ' failed runs, by cause');
-      var card = S.card();
-      if (!runs.length) {
-        card.appendChild(S.stateBlock('check', picked.app === 'all'
-          ? 'No failed run on record'
-          : 'No failed run from ' + appLabel(picked.app) + ' among them', []));
-        section.appendChild(card);
-        return section;
-      }
+    /* Failures grouped by cause, most common first, with when each cause
+       first and last appears among them. */
+    function tally(runs) {
       var causes = {};
       var order = [];
       runs.forEach(function (run) {
         var cause = causeOf(run);
-        if (!causes[cause]) { causes[cause] = { runs: 0, providers: {} }; order.push(cause); }
-        causes[cause].runs += 1;
-        causes[cause].providers[run.provider] = (causes[cause].providers[run.provider] || 0) + 1;
+        if (!causes[cause]) { causes[cause] = { runs: 0, providers: {}, first: null, last: null }; order.push(cause); }
+        var c = causes[cause];
+        c.runs += 1;
+        c.providers[run.provider] = (c.providers[run.provider] || 0) + 1;
+        var at = Date.parse(run.startedAt);
+        if (fmt.isNum(at)) {
+          if (c.first === null || at < c.first) c.first = at;
+          if (c.last === null || at > c.last) c.last = at;
+        }
       });
       order.sort(function (a, b) { return causes[b].runs - causes[a].runs || a.localeCompare(b); });
+      return { causes: causes, order: order };
+    }
+
+    function stamp(ms) {
+      return fmt.isNum(ms) ? fmt.utcStamp(new Date(ms).toISOString()) : fmt.none;
+    }
+
+    /* The causes table is half a row wide, so its two times drop the year
+       and the zone, which its column heads carry. Every run listed is among
+       the newest 50. */
+    function shortStamp(ms) {
+      return stamp(ms).replace(/^(\d+ \w+) \d{4} (\d{2}:\d{2}) UTC$/, '$1 $2');
+    }
+
+    function scopeWords() {
+      return picked.provider ? providerLabel(picked.provider) : null;
+    }
+
+    function scopeButton(id) {
+      var on = picked.provider === id;
+      var button = h('button', {
+        type: 'button', className: 'btn btn-sm ws-scope-btn', 'data-scope': id,
+        'aria-label': (on ? 'Showing failed runs, ' : 'See failed runs, ') + providerLabel(id),
+        text: on ? 'Showing failed runs' : 'See failed runs'
+      });
+      button.addEventListener('click', function () {
+        picked.provider = id;
+        focusNext = 'scope';
+        if (data) draw(data);
+      });
+      return button;
+    }
+
+    /* A redraw replaces the page, which drops focus. Opening a provider moves
+       the reader to what it opened, which is below the fold on a phone;
+       clearing it returns them to the provider's own row. */
+    function settleFocus(page) {
+      var target = null;
+      if (focusNext === 'scope') {
+        target = page.querySelector('[data-ws-scope]');
+      } else if (focusNext && focusNext.indexOf('button:') === 0) {
+        target = page.querySelector('[data-scope="' + focusNext.slice(7) + '"]');
+      }
+      focusNext = null;
+      if (!target) return;
+      if (typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'nearest' });
+      if (typeof target.focus === 'function') target.focus();
+    }
+
+    /* What a provider's recent failures say, in the order a reader asks:
+       what failed, since when, and what to do about it. */
+    function scopeBand(body, v) {
+      var id = picked.provider;
+      var label = providerLabel(id);
+      var runs = scopedFailures(body);
+      var clear = h('button', { type: 'button', className: 'btn btn-sm', text: 'Show all providers' });
+      clear.addEventListener('click', function () {
+        picked.provider = null;
+        focusNext = 'button:' + id;
+        if (data) draw(data);
+      });
+      var section = S.band(label + ' failed runs',
+        'The newest ' + fmt.int(list(body.failedRuns).length) + ' failed runs, narrowed to ' + label, [clear]);
+      section.setAttribute('role', 'region');
+      section.setAttribute('aria-label', label + ' failed runs');
+      section.setAttribute('tabindex', '-1');
+      section.setAttribute('data-ws-scope', id);
+      var card = S.card();
+      var cardBody = h('div', { className: 'card-body ws-scope-body' });
+      if (!runs.length) {
+        cardBody.appendChild(h('p', { className: 'ws-scope-line', text: 'No failed run from ' + label +
+          (picked.app === 'all' ? '' : ' and ' + appLabel(picked.app)) + ' among the newest ' +
+          fmt.int(list(body.failedRuns).length) + '.' }));
+      } else {
+        var counted = tally(runs);
+        var top = counted.causes[counted.order[0]];
+        var times = runs.map(function (run) { return Date.parse(run.startedAt); }).filter(fmt.isNum);
+        var own = v.providers.filter(function (p) { return p.id === id; })[0];
+        var ledger = own
+          ? ' In the ledger, ' + v.windowSpec.words.toLowerCase() + (picked.app === 'all' ? '' : ', ' + appLabel(picked.app) + ' only') +
+            ': ' + fmt.int(failedOf(own.totals)) + ' failed' +
+            (own.totals.rateLimited > 0 ? ', ' + fmt.int(own.totals.rateLimited) + ' rate-limited' : '') + '.'
+          : '';
+        cardBody.appendChild(h('p', { className: 'ws-scope-line' }, [
+          h('strong', { text: 'What failed. ' }),
+          h('span', { text: fmt.int(runs.length) + ' of the newest ' + fmt.int(list(body.failedRuns).length) +
+            ' failed runs are ' + label + '. Most common cause: ' + counted.order[0] + ', ' +
+            fmt.plural(top.runs, 'run') + ' (' + pct(share(top.runs, runs.length)) + ').' })
+        ]));
+        cardBody.appendChild(h('p', { className: 'ws-scope-line' }, [
+          h('strong', { text: 'Since when. ' }),
+          h('span', { text: 'These runs started between ' + stamp(Math.min.apply(null, times)) + ' and ' +
+            stamp(Math.max.apply(null, times)) + '.' + ledger })
+        ]));
+        cardBody.appendChild(h('p', { className: 'ws-scope-line' }, [
+          h('strong', { text: 'What to do. ' }),
+          h('span', { text: 'Start with ' + counted.order[0] + ': one fix there covers the most failures. ' +
+            'To find a run\u2019s trace, search App Insights for its run key from the list below.' })
+        ]));
+      }
+      card.appendChild(cardBody);
+      section.appendChild(card);
+      return section;
+    }
+
+    function causesBand(body) {
+      var runs = scopedFailures(body);
+      var label = scopeWords();
+      var total = list(body.failedRuns).length;
+      var section = S.band('Why they failed', label
+        ? label + ': ' + fmt.int(runs.length) + ' of the newest ' + fmt.int(total) + ' failed runs, by cause'
+        : 'The newest ' + fmt.int(total) + ' failed runs, by cause');
+      var card = S.card();
+      if (!runs.length) {
+        card.appendChild(S.stateBlock('check', picked.app === 'all' && !label
+          ? 'No failed run on record'
+          : 'No failed run from ' + [label, picked.app === 'all' ? null : appLabel(picked.app)]
+              .filter(Boolean).join(' and ') + ' among them', []));
+        section.appendChild(card);
+        return section;
+      }
+      var counted = tally(runs);
+      var causes = counted.causes;
       var table = h('table', { className: 'tbl' });
-      table.appendChild(h('thead', {}, [h('tr', {}, [
-        th('Error code'), th('Runs', true), th('Share', true), th('Providers')
-      ])]));
+      var headers = [th('Error code'), th('Runs', true), th('Share', true)];
+      if (label) headers.push(th('First (UTC)'), th('Latest (UTC)'), th('Also in'));
+      else headers.push(th('Providers'));
+      table.appendChild(h('thead', {}, [h('tr', {}, headers)]));
+      var elsewhere = label ? tally(keptFailures(body).filter(function (run) {
+        return run.provider !== picked.provider;
+      })).causes : null;
       var tbody = h('tbody');
-      order.forEach(function (cause) {
+      counted.order.forEach(function (cause) {
         var c = causes[cause];
-        tbody.appendChild(h('tr', {}, [
+        var cells = [
           h('td', {}, [h('span', { className: 'code', text: cause })]),
           td(fmt.int(c.runs), true),
-          td(pct(share(c.runs, runs.length)), true),
-          h('td', { text: Object.keys(c.providers).sort().map(function (id) {
+          td(pct(share(c.runs, runs.length)), true)
+        ];
+        if (label) {
+          var others = elsewhere[cause];
+          cells.push(
+            h('td', { className: 'ws-when', text: shortStamp(c.first) }),
+            h('td', { className: 'ws-when', text: shortStamp(c.last) }),
+            h('td', { text: others ? Object.keys(others.providers).sort().map(function (id) {
+              return providerLabel(id) + ' ' + others.providers[id];
+            }).join(', ') : 'None' })
+          );
+        } else {
+          cells.push(h('td', { text: Object.keys(c.providers).sort().map(function (id) {
             return providerLabel(id) + ' ' + c.providers[id];
-          }).join(', ') })
-        ]));
+          }).join(', ') }));
+        }
+        tbody.appendChild(h('tr', {}, cells));
       });
       table.appendChild(tbody);
       card.appendChild(scroller('Why they failed', table));
@@ -776,13 +939,16 @@
     }
 
     function failedBand(body) {
-      var runs = keptFailures(body);
+      var runs = scopedFailures(body);
       var section = S.band('Failed runs', 'Newest first, ' + fmt.int(runs.length) + ' of the newest ' +
         fmt.int(list(body.failedRuns).length) + '. No athlete is named.');
       var card = S.card();
       if (!runs.length) {
         card.appendChild(S.stateBlock('check', 'Nothing to list', [
-          picked.app === 'all' ? 'The ledger holds no failed run.' : 'None of them came from ' + appLabel(picked.app) + '.'
+          picked.app === 'all' && !picked.provider
+            ? 'The ledger holds no failed run.'
+            : 'None of them came from ' + [scopeWords(), picked.app === 'all' ? null : appLabel(picked.app)]
+              .filter(Boolean).join(' and ') + '.'
         ]));
         section.appendChild(card);
         return section;

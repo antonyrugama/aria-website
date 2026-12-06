@@ -14,11 +14,11 @@ colour. This is traversal.
 | | |
 |---|---|
 | Panes walked | 16, at desktop 1440×900 and 375px 375×812 — **32 walks** |
-| Tab stops recorded | 729 |
-| Interactive controls found | 663 |
+| Tab stops recorded | 733 |
+| Interactive controls found | 667 |
 | Controls never reached by Tab | **0** |
 | Focus traps | **0** |
-| Walks whose Shift+Tab exactly retraces Tab | 32/32, **665 stops retraced** over 683 Shift+Tab presses |
+| Walks whose Shift+Tab exactly retraces Tab | 32/32, **669 stops retraced** over 687 Shift+Tab presses |
 | Walks that made no Shift+Tab press at all (scored neither way) | **0** |
 | Walks where the retrace's forward leg landed where the first walk said it would | 32/32 |
 | Stops that jump backwards in reading order | **0** |
@@ -38,11 +38,11 @@ _None._
 
 ## What is clean, and how that is known
 
-- **No focus traps.** 32 walks, 729 stops, 0 traps. A control is called a trap only after **12** consecutive Tab presses leave `document.activeElement` unchanged — twice the widest composite input Chrome ships, which is the 6-field `datetime-local`.
-- **Nothing unreachable.** 663 enabled, visible, interactive controls; 0 were not reached by Tab.
+- **No focus traps.** 32 walks, 733 stops, 0 traps. A control is called a trap only after **12** consecutive Tab presses leave `document.activeElement` unchanged — twice the widest composite input Chrome ships, which is the 6-field `datetime-local`.
+- **Nothing unreachable.** 667 enabled, visible, interactive controls; 0 were not reached by Tab.
 - **34 stops landed on something this tool does not call interactive.** **32 of 32 walks completed.** Wrapping to the first stop and leaving the document are both successful endings. Chrome timing determines the split, so it is printed only in run diagnostics. A full sweep refuses to report if any walk hits the press limit.
 - **Tab order is reading order** on all 32 walks: 0 stops out of DOM order, where a stop is out of order if its element precedes the previous stop's element in document order.
-- **Shift+Tab is the exact inverse of Tab** on 32 of 32 walks, over the WHOLE walk rather than a prefix of it: 665 stops retraced against 729 forward stops, which took 683 presses because a composite input consumes several. 0 walks made no press and are counted on neither side.
+- **Shift+Tab is the exact inverse of Tab** on 32 of 32 walks, over the WHOLE walk rather than a prefix of it: 669 stops retraced against 733 forward stops, which took 687 presses because a composite input consumes several. 0 walks made no press and are counted on neither side.
 - **The skip link works.** It is the first stop on 32/32 walks and Enter lands focus on `main#content` on 32/32.
 - **Focus survives a re-render** on 32/32 walks: the theme toggle rebuilds the pane and focus stays on the button that did it.
 - **No duplicate ids** (0), and **no `aria-label` that drops its visible text** (0). That is the attribute, not the computed accessible name — see NOT COVERED.

@@ -12,7 +12,11 @@
      - a day with no snapshot is a labelled gap, not a zero bar, and a day
        still waiting for the 04:40 UTC job is labelled as pending;
      - every status pill carries a glyph and a word, not a colour alone;
-     - an error summary is masked before it reaches the page.
+     - an error summary is masked before it reaches the page;
+     - while the ledger is behind, the ledger's provider rows withhold silent
+       and lag exactly as the tiles do, and say the counts are so far;
+     - a provider the hero names opens its failure journey in place: what
+       failed, since when and what to do, over the newest 50 failed runs.
 
    The live payload is scripts/fixtures/ops-wearable-sync-view.json, a literal
    buildWearableSyncPane result, so these tests read the shape the server
@@ -209,6 +213,48 @@ test('degraded differs from live in the hero and hides the tiles that would over
   assert.equal(tileValue(page, 'Lag p95'), 'Hidden');
   assert.equal(tileMeta(page, 'Sync runs'), 'So far, still climbing');
   assert.notEqual(tileValue(live, 'Silent 2 days or more'), 'Hidden');
+});
+
+const ledgerFacts = (page) => findAll(shown(page), hasClass('ws-facts')).map((n) => allText(n));
+
+test('degraded withholds silent and lag in the ledger too, and says its counts are so far', async () => {
+  const page = await boot({ answer: fixture((d) => {
+    d.feedState = 'degraded';
+    d.newestRunAt = new Date(NOW - 92 * 60000).toISOString();
+  }) });
+  const facts = ledgerFacts(page);
+  assert.equal(facts.length, 5, 'one fact line per provider');
+  assert.equal(facts[0], '96 active connections \u00b7 silent and lag hidden while the ledger is behind');
+  for (const line of facts) {
+    assert.doesNotMatch(line, /silent 2d\+|lag p95/, 'no silence or lag presented as current');
+  }
+  const text = allText(shown(page));
+  assert.doesNotMatch(text, /silent 2d\+ \d|lag p95 \d/);
+  assert.match(allText(findAll(shown(page), hasClass('band-note'))[0]),
+    /The ledger is behind: run counts are so far, and silent and lag figures are hidden\./);
+
+  /* What the ledger did record stays: the active connections and the runs. */
+  assert.match(text, /Apple Health/);
+  const live = await boot();
+  assert.equal(ledgerFacts(live)[0], '96 active connections \u00b7 silent 2d+ 4 \u00b7 lag p95 3h 40m');
+  assert.equal(findAll(findAll(shown(page), hasClass('ws-ledger'))[0],
+    (n) => n.tagName === 'TR' && !hasClass('ws-provider')(n)).length,
+  findAll(findAll(shown(live), hasClass('ws-ledger'))[0],
+    (n) => n.tagName === 'TR' && !hasClass('ws-provider')(n)).length);
+});
+
+test('a provider with connections and no runs reads as no runs so far while the ledger is behind', async () => {
+  const quiet = (feedState) => boot({ answer: fixture((d) => {
+    d.feedState = feedState;
+    if (feedState === 'degraded') d.newestRunAt = new Date(NOW - 92 * 60000).toISOString();
+    for (const w of ['last24h', 'last7d']) {
+      d.runs[w].groups = d.runs[w].groups.filter((g) => g.provider !== 'garmin');
+    }
+  }) });
+  const live = allText(findAll(shown(await quiet('live')), hasClass('hero-chips'))[0]);
+  const behind = allText(findAll(shown(await quiet('degraded')), hasClass('hero-chips'))[0]);
+  assert.match(live, /Garmin: no runs(?! so far)/);
+  assert.match(behind, /Garmin: no runs so far/);
 });
 
 test('the two empty states read differently, and neither prints a tile', async () => {
@@ -417,4 +463,88 @@ test('an error summary that carries a contact detail is masked', async () => {
   const text = allText(findAll(shown(page), hasClass('ws-failed'))[0]);
   assert.doesNotMatch(text, /someone@example\.invalid/);
   assert.match(text, /Refused for \[hidden contact detail\] by the provider\./);
+});
+
+/* ----------------------------------------------- the failure journey */
+
+const scopeButton = (page, id) => findAll(shown(page), (n) => n.getAttribute('data-scope') === id)[0];
+const scopeBox = (page) => findAll(shown(page), (n) => n.getAttribute('data-ws-scope') !== null)[0];
+const failedRows = (page) => {
+  const table = findAll(shown(page), hasClass('ws-failed'))[0];
+  if (!table) return [];
+  return findAll(findAll(table, (n) => n.tagName === 'TBODY')[0], (n) => n.tagName === 'TR')
+    .map((tr) => allText(findAll(tr, hasClass('t-main'))[0]));
+};
+const causesTable = (page) => {
+  const band = findAll(shown(page), (n) => n.tagName === 'SECTION' && hasClass('band')(n) &&
+    allText(findAll(n, hasClass('band-title'))[0]) === 'Why they failed')[0];
+  const table = findAll(band, (n) => n.tagName === 'TABLE')[0];
+  return {
+    band,
+    head: findAll(table, (n) => n.tagName === 'TH').map((n) => allText(n)),
+    rows: findAll(findAll(table, (n) => n.tagName === 'TBODY')[0], (n) => n.tagName === 'TR')
+      .map((tr) => findAll(tr, (n) => n.tagName === 'TD').map((n) => allText(n))),
+  };
+};
+
+test('the hero-named providers, and only they, offer their failed runs from the ledger', async () => {
+  const page = await boot();
+  const offered = findAll(shown(page), (n) => n.getAttribute('data-scope') !== null)
+    .map((b) => b.getAttribute('data-scope'));
+  assert.deepEqual(offered, ['health_connect', 'polar']);
+  assert.equal(allText(scopeButton(page, 'polar')), 'See failed runs');
+  assert.equal(scopeButton(page, 'polar').getAttribute('aria-label'), 'See failed runs, Polar');
+  assert.equal(scopeBox(page), undefined, 'nothing is scoped until one is opened');
+  assert.equal(failedRows(page).length, 8);
+});
+
+test('opening Polar scopes the causes and the runs in place and reads what, since when and what to do', async () => {
+  const page = await boot();
+  const before = causesTable(page);
+  assert.deepEqual(before.head, ['Error code', 'Runs', 'Share', 'Providers']);
+  scopeButton(page, 'polar').dispatch('click');
+
+  assert.equal(page.calls.length, 1, 'no second read');
+  assert.deepEqual(failedRows(page), ['Polar', 'Polar', 'Polar', 'Polar', 'Polar']);
+  const box = allText(scopeBox(page));
+  assert.match(box, /Polar failed runs/);
+  assert.match(box, /What failed\. 5 of the newest 8 failed runs are Polar\. Most common cause: rate_limited, 2 runs \(40\.0%\)\./);
+  assert.match(box, /Since when\. These runs started between 28 Sep 2026 07:21 UTC and 28 Sep 2026 09:39 UTC\. In the ledger, last 24 hours: 48 failed, 38 rate-limited\./);
+  assert.match(box, /What to do\. Start with rate_limited: one fix there covers the most failures\. To find a run.s trace, search App Insights for its run key from the list below\./);
+  assert.equal(allText(scopeButton(page, 'polar')), 'Showing failed runs');
+
+  const after = causesTable(page);
+  assert.deepEqual(after.head, ['Error code', 'Runs', 'Share', 'First (UTC)', 'Latest (UTC)', 'Also in']);
+  const codes = after.rows.map((r) => r[0]);
+  assert.deepEqual(codes, ['rate_limited', 'stale (never closed)', 'timeout', 'token_refresh_failed']);
+  assert.ok(!codes.includes('write_failed') && !codes.includes('request_invalid'),
+    'other providers\' causes are not Polar\'s');
+  const timeout = after.rows.find((r) => r[0] === 'timeout');
+  assert.equal(timeout[5], 'Garmin 1');
+  assert.equal(after.rows.find((r) => r[0] === 'rate_limited')[5], 'None');
+  /* The two times are the earliest and latest start among that cause's runs. */
+  const limited = after.rows.find((r) => r[0] === 'rate_limited');
+  assert.deepEqual([limited[3], limited[4]], ['28 Sep 09:38', '28 Sep 09:39']);
+  assert.match(allText(after.band), /Polar: 5 of the newest 8 failed runs, by cause/);
+  assert.match(allText(findAll(shown(page), hasClass('ws-failed'))[0].parentNode.parentNode.parentNode),
+    /Newest first, 5 of the newest 8\./);
+});
+
+test('Show all providers undoes the scope and the App control still applies inside it', async () => {
+  const page = await boot();
+  scopeButton(page, 'polar').dispatch('click');
+  pressFilter(page, 'App', 'FitMG');
+  assert.match(allText(scopeBox(page)), /No failed run from Polar and FitMG among the newest 8\./);
+  assert.match(allText(causesTable(page).band), /No failed run from Polar and FitMG among them/);
+  assert.equal(failedRows(page).length, 0);
+  pressFilter(page, 'App', 'All apps');
+  assert.equal(failedRows(page).length, 5);
+
+  const clear = findAll(scopeBox(page), (n) => n.tagName === 'BUTTON' && n.textContent === 'Show all providers')[0];
+  assert.ok(clear, 'a way back');
+  clear.dispatch('click');
+  assert.equal(scopeBox(page), undefined);
+  assert.equal(failedRows(page).length, 8);
+  assert.deepEqual(causesTable(page).head, ['Error code', 'Runs', 'Share', 'Providers']);
+  assert.equal(allText(scopeButton(page, 'polar')), 'See failed runs');
 });

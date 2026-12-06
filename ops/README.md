@@ -2551,14 +2551,22 @@ does not carry what the mock draws, and names only the departures that carry a d
    freshness job; Stadiora/Aria#12702) is marked `…` as pending rather than missing, and a route
    that sends no `pendingDates` leaves every gap marked missing. A bar of height zero would read
    as a day on which nothing was fresh.
-4. **Degraded hides the two tiles that would over-count.** While the ledger is behind, "Silent
-   2 days or more" and "Lag p95" read `Hidden` with the reason, and "Sync runs" says it is
-   still climbing, because a partial day under-counts runs and over-counts silence.
-5. **No drill-down page, no Provider or Error-code filter, no Export CSV, no Copy run key.**
-   The mock's section B, the per-run drill-down, is summarised as the "Why they failed" band
-   (failures grouped by cause) and the failed-runs table, which carries the full run key as
-   text a reader can select. The mock's extra filters and its export have no route behind
-   them yet.
+4. **Degraded hides what would over-count, everywhere it is drawn.** While the ledger is behind,
+   "Silent 2 days or more" and "Lag p95" read `Hidden` with the reason, "Sync runs" says it is
+   still climbing, and each provider row in the ledger drops its silent and lag figures for
+   "silent and lag hidden while the ledger is behind" (it keeps the active-connection count and
+   the recorded runs), because a partial day under-counts runs and over-counts silence. A
+   provider with connections and no run reads "No runs so far" rather than a failure.
+5. **No drill-down page, no Provider or Error-code filter toolbar, no Export CSV, no Copy run
+   key.** The mock's section B is drawn in place instead. A provider the hero names (a failing or
+   flagged one with failed runs among the newest 50) carries a "See failed runs" button on its
+   ledger row. It narrows "Why they failed" and "Failed runs" to that provider, reading the
+   `provider` each of the 50 rows already carries, so there is no second read and no route. A
+   band above them reads what failed, since when (first and latest start, and the ledger's own
+   failed count) and what to do; the causes table gains the mock's first, latest and
+   other-providers columns; "Show all providers" undoes it. The App control still applies inside
+   it, and "of the newest 50" stays on screen, because the route sends no more than 50. The full
+   run key is text a reader can select.
 6. **A provider the ledger knows nothing about reads "No connections".** The mock draws Strava
    as switched off; the route does not say whether a provider is off or simply unused, so the
    pane does not guess.

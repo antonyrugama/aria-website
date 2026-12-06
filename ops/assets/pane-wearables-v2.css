@@ -45,6 +45,19 @@
 }
 .ws-total th, .ws-total td { font-weight: 580; border-top: 1px solid var(--line-2); }
 
+/* The action that opens a provider's failed runs sits on its own ledger row,
+   so it reads as the row's, not as a toolbar. The header cell uppercases and
+   tracks its text out; a button in it is a button. */
+.ws-scope-btn { margin-left: 12px; text-transform: none; letter-spacing: 0; font-weight: 500; }
+
+/* The three-part reading of one provider's failures (what, since when, what
+   to do) is plain lines, each led by its bold question. */
+.ws-when { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ws-scope-body { display: grid; gap: 8px; }
+.ws-scope-line { font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.ws-scope-line strong { color: var(--ink); font-weight: 580; }
+[data-ws-scope]:focus-visible { outline-offset: 4px; }
+
 /* The cell holds the whole key for a screen reader and a copy, and shows a
    shortened one. Monospace, because a key is matched against a log line
    character by character. */
