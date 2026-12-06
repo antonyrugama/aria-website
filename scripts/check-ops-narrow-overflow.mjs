@@ -908,10 +908,10 @@ async function devtoolsPort(profile) {
   throw new Error('Chrome never reported a DevTools port');
 }
 
-async function devtools(port, pathname, method) {
+async function devtools(port, pathname) {
   for (let i = 0; i < 100; i++) {
     try {
-      const res = await fetch(`http://127.0.0.1:${port}${pathname}`, { method });
+      const res = await fetch(`http://127.0.0.1:${port}${pathname}`);
       if (res.ok) return await res.json();
     } catch { /* browser not listening yet */ }
     await new Promise((r) => setTimeout(r, 100));
@@ -1140,44 +1140,54 @@ const browser = spawn(chromePath(), [
   '--force-device-scale-factor=1', '--force-prefers-reduced-motion', 'about:blank'
 ], { stdio: 'ignore' });
 
-let cdp;
+let control;
+const tabs = [];
 try {
   const cdpPort = await devtoolsPort(profile);
-  const target = await devtools(cdpPort, '/json/new?about:blank', 'PUT');
-  cdp = connect(target.webSocketDebuggerUrl);
-  await cdp.ready;
-
-  await cdp.send('Page.enable');
-  await cdp.send('Runtime.enable');
+  const version = await devtools(cdpPort, '/json/version');
+  control = connect(version.webSocketDebuggerUrl);
+  await control.ready;
 
   const origin = `http://127.0.0.1:${PORT}`;
-  await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
-    source:
-      "try {" +
-      "localStorage.setItem('ops-api-base', " + JSON.stringify(origin) + ");" +
-      "sessionStorage.setItem('ops-refresh', JSON.stringify({ t: 'stub', s: 'adm_1' }));" +
-      "} catch (e) {}"
-  });
+  for (const theme of THEMES) {
+    // Separate contexts keep the tabs from overwriting each other's stored theme.
+    const { browserContextId } = await control.send('Target.createBrowserContext', { disposeOnDetach: true });
+    const { targetId } = await control.send('Target.createTarget', { url: 'about:blank', browserContextId });
+    const targets = await devtools(cdpPort, '/json/list');
+    const target = targets.find((tab) => tab.id === targetId);
+    if (!target) throw new Error(`Chrome did not expose the ${theme} narrow sweep target`);
+    const cdp = connect(target.webSocketDebuggerUrl);
+    tabs.push({ cdp, theme });
+    await cdp.ready;
+    await cdp.send('Page.enable');
+    await cdp.send('Runtime.enable');
+    await cdp.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-color-scheme', value: theme }]
+    });
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+      source:
+        "try {" +
+        "localStorage.setItem('ops-theme', " + JSON.stringify(theme) + ");" +
+        "localStorage.setItem('ops-api-base', " + JSON.stringify(origin) + ");" +
+        "sessionStorage.setItem('ops-refresh', JSON.stringify({ t: 'stub', s: 'adm_1' }));" +
+        "} catch (e) {}"
+    });
+  }
 
   for (const WIDTH of WIDTHS) {
-    await cdp.send('Emulation.setDeviceMetricsOverride', {
-      width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: true
-    });
-
-    for (const theme of THEMES) {
-      await cdp.send('Emulation.setEmulatedMedia', {
-        features: [{ name: 'prefers-color-scheme', value: theme }]
+    for (const { cdp } of tabs) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
+        width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: true
       });
-      await cdp.send('Runtime.evaluate', {
-        expression: "try { localStorage.setItem('ops-theme', " + JSON.stringify(theme) + "); } catch (e) {}"
-      });
+    }
 
-      for (const page of [...PAGES, REFERENCE]) {
-        const where = `${page.key} (${page.file}) at ${WIDTH}px, ${theme} theme`;
-        const reference = page === REFERENCE;
+    for (const page of [...PAGES, REFERENCE]) {
+      const reference = page === REFERENCE;
+      // Keep both tabs on the same pane because the stub's Usage answer depends on it.
+      measuring = page.key;
 
+      const readings = await Promise.all(tabs.map(async ({ cdp, theme }) => {
         cdp.reset();
-        measuring = page.key;
         await cdp.send('Page.navigate', { url: origin + page.url });
         await cdp.once('Page.loadEventFired');
         // The reference controller draws synchronously and makes no API reads.
@@ -1186,7 +1196,11 @@ try {
         const evaluated = await cdp.send('Runtime.evaluate', {
           expression: probeFor(reference ? page.markers : PROOF[page.key]), returnByValue: true
         });
-        const seen = JSON.parse(evaluated.result.value);
+        return { theme, seen: JSON.parse(evaluated.result.value) };
+      }));
+
+      for (const { theme, seen } of readings) {
+        const where = `${page.key} (${page.file}) at ${WIDTH}px, ${theme} theme`;
         probes += 1;
 
         /* Everything from here to the scrollWidth comparison is evidence that
@@ -1278,7 +1292,8 @@ try {
     }
   }
 } finally {
-  if (cdp) cdp.close();
+  for (const { cdp } of tabs) cdp.close();
+  if (control) control.close();
   browser.kill();
   server.close();
   try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* best effort */ }
