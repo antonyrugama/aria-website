@@ -34,6 +34,18 @@
   border-top: 1px solid var(--line-2);
 }
 .ws-provider .t-main { margin-right: 10px; }
+/* The ledger scrolls sideways, and its provider header spans the whole
+   table. Left alone, the facts sentence pushes the button past the visible
+   edge on a phone. The header is held to the scroll box's own width, stays
+   at its left edge while the rows scroll, and wraps inside it. The box is
+   the container, so 100cqw is what the reader can see, less the cell's own
+   14px of padding on each side. */
+.u-scroll { container-type: inline-size; }
+.ws-head {
+  position: sticky; left: 14px;
+  max-width: calc(100cqw - 28px);
+  white-space: normal;
+}
 .ws-facts { display: inline; font-weight: 400; }
 /* aria.css styles .tbl th as a column header: uppercase, 9.5px, tracked out.
    An app's name is a row header, so it reads as a cell in the row it names. */
@@ -48,7 +60,7 @@
 /* The action that opens a provider's failed runs sits on its own ledger row,
    so it reads as the row's, not as a toolbar. The header cell uppercases and
    tracks its text out; a button in it is a button. */
-.ws-scope-btn { margin-left: 12px; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.ws-scope-btn { margin-left: 12px; white-space: nowrap; text-transform: none; letter-spacing: 0; font-weight: 500; }
 
 /* The three-part reading of one provider's failures (what, since when, what
    to do) is plain lines, each led by its bold question. */
@@ -57,6 +69,7 @@
 .ws-scope-line { font-size: 13px; line-height: 1.5; color: var(--ink-2); }
 .ws-scope-line strong { color: var(--ink); font-weight: 580; }
 [data-ws-scope]:focus-visible { outline-offset: 4px; }
+[data-ws-ledger-head]:focus-visible { outline-offset: 4px; }
 
 /* The cell holds the whole key for a screen reader and a copy, and shows a
    shortened one. Monospace, because a key is matched against a log line

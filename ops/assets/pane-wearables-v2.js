@@ -495,6 +495,11 @@
       var section = S.band('Sync-run ledger', degraded
         ? v.windowSpec.words + '. The ledger is behind: run counts are so far, and silent and lag figures are hidden.'
         : v.windowSpec.words + '. Failed includes rate-limited and stale runs.');
+      var ledgerHead = section.querySelector('.band-title');
+      if (ledgerHead) {
+        ledgerHead.setAttribute('tabindex', '-1');
+        ledgerHead.setAttribute('data-ws-ledger-head', '');
+      }
       var failures = keptFailures(body);
       var card = S.card();
       var table = h('table', { className: 'tbl ws-ledger' });
@@ -516,13 +521,14 @@
             : ' \u00b7 silent 2d+ ' + fmt.int(num(conn.silent)) +
               ' \u00b7 lag p95 ' + lag(conn.lagP95Seconds))
           : 'No active connections';
-        var heading = h('th', { scope: 'rowgroup', colspan: '8' }, [
+        var head = h('div', { className: 'ws-head' }, [
           h('span', { className: 't-main', text: providerLabel(p.id) }),
           h('span', { className: 't-sub ws-facts', text: facts })
         ]);
+        var heading = h('th', { scope: 'rowgroup', colspan: '8' }, [head]);
         var named = p.status.tone === 'bad' || p.status.tone === 'warn';
         var hasFailures = failures.some(function (run) { return run.provider === p.id; });
-        if (named && hasFailures) heading.appendChild(scopeButton(p.id));
+        if (named && hasFailures) head.appendChild(scopeButton(p.id));
         tbody.appendChild(h('tr', { className: 'ws-provider' }, [heading]));
         if (!p.groups.length) {
           tbody.appendChild(h('tr', {}, [
@@ -812,18 +818,27 @@
 
     /* A redraw replaces the page, which drops focus. Opening a provider moves
        the reader to what it opened, which is below the fold on a phone;
-       clearing it returns them to the provider's own row. */
+       clearing it returns them to the provider's own row, or, when the App
+       filter has taken that row's button away, to the ledger's heading. */
     function settleFocus(page) {
       var target = null;
       if (focusNext === 'scope') {
         target = page.querySelector('[data-ws-scope]');
       } else if (focusNext && focusNext.indexOf('button:') === 0) {
-        target = page.querySelector('[data-scope="' + focusNext.slice(7) + '"]');
+        target = page.querySelector('[data-scope="' + focusNext.slice(7) + '"]') ||
+          page.querySelector('[data-ws-ledger-head]');
       }
       focusNext = null;
       if (!target) return;
       if (typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'nearest' });
       if (typeof target.focus === 'function') target.focus();
+    }
+
+    function startedWords(times, count) {
+      var first = Math.min.apply(null, times);
+      var last = Math.max.apply(null, times);
+      if (first !== last) return 'These runs started between ' + stamp(first) + ' and ' + stamp(last) + '.';
+      return (count === 1 ? 'This run started ' : 'These runs all started ') + stamp(first) + '.';
     }
 
     /* What a provider's recent failures say, in the order a reader asks:
@@ -863,13 +878,13 @@
         cardBody.appendChild(h('p', { className: 'ws-scope-line' }, [
           h('strong', { text: 'What failed. ' }),
           h('span', { text: fmt.int(runs.length) + ' of the newest ' + fmt.int(list(body.failedRuns).length) +
-            ' failed runs are ' + label + '. Most common cause: ' + counted.order[0] + ', ' +
+            ' failed runs ' + (runs.length === 1 ? 'is ' : 'are ') + label +
+            (picked.app === 'all' ? '' : ' (' + appLabel(picked.app) + ')') + '. Most common cause: ' + counted.order[0] + ', ' +
             fmt.plural(top.runs, 'run') + ' (' + pct(share(top.runs, runs.length)) + ').' })
         ]));
         cardBody.appendChild(h('p', { className: 'ws-scope-line' }, [
           h('strong', { text: 'Since when. ' }),
-          h('span', { text: 'These runs started between ' + stamp(Math.min.apply(null, times)) + ' and ' +
-            stamp(Math.max.apply(null, times)) + '.' + ledger })
+          h('span', { text: startedWords(times, runs.length) + ledger })
         ]));
         cardBody.appendChild(h('p', { className: 'ws-scope-line' }, [
           h('strong', { text: 'What to do. ' }),

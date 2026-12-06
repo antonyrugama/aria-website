@@ -1004,6 +1004,26 @@ const probeFor = (markers) => `(() => {
   }
   past.sort((a, b) => b.right - a.right);
 
+  /* A control inside a sideways scroller that sits past the scroller's own
+     visible edge never reaches the document, so the sweep above cannot see
+     it, and the reader has to guess to scroll to find it. Measured against
+     the scroller's fractional getBoundingClientRect, which is the box that
+     clips, and not against the viewport. Only .ws-scope-btn and the provider
+     header .ws-head that holds it are read: other panes put controls inside a
+     scroller on purpose. */
+  const scopeButtons = [...document.querySelectorAll('.ws-scope-btn, .ws-head')].map((button) => {
+    const clip = button.closest('.u-scroll');
+    const box = button.getBoundingClientRect();
+    const edge = clip ? clip.getBoundingClientRect() : null;
+    return {
+      text: button.classList.contains('ws-head') ? 'provider header' : (button.textContent || '').trim(),
+      left: box.left,
+      right: box.right,
+      clipLeft: edge ? edge.left : null,
+      clipRight: edge ? edge.right : null
+    };
+  });
+
   const content = document.getElementById('content');
   const title = document.querySelector('.page-title');
   /* Two spellings again, for the same two shells: the v2 shell's top bar calls
@@ -1053,7 +1073,8 @@ const probeFor = (markers) => `(() => {
          becomes /s+/g, which strips every letter s out of the row. */
       return (row.textContent || '').replace(/\\s+/g, ' ').trim();
     }),
-    past: past.slice(0, 10)
+    past: past.slice(0, 10),
+    scopeButtons: scopeButtons
   });
 })()`;
 
@@ -1067,6 +1088,28 @@ const failures = [];
 const measured = new Set();
 let referenceProbes = 0;
 let probes = 0;
+
+/* The wearables ledger's "See failed runs" buttons are the pane's only way
+   into the failure journey, so each one has to be visible in the ledger's
+   scroll box without scrolling it. The fixture's hero names Polar and Health
+   Connect, so at least two must be there: none would be a vacuous pass. */
+function judgeScopeButtons(where, seen) {
+  const buttons = seen.scopeButtons.filter((b) => b.text !== 'provider header');
+  if (buttons.length < 2) {
+    failures.push(`${where}: expected the ledger to offer "See failed runs" for Polar and Health ` +
+      `Connect and found ${buttons.length} button(s), so their position was not measured.`);
+    return;
+  }
+  for (const b of seen.scopeButtons) {
+    if (b.clipRight === null) {
+      failures.push(`${where}: the ${b.text} is not inside a scroll box, so there is no edge to measure it against.`);
+    } else if (b.right > b.clipRight + 0.5 || b.left < b.clipLeft - 0.5) {
+      failures.push(`${where}: the "${b.text}" spans ${b.left.toFixed(2)}px to ${b.right.toFixed(2)}px ` +
+        `but the ledger's scroll box shows ${b.clipLeft.toFixed(2)}px to ${b.clipRight.toFixed(2)}px, ` +
+        'so the reader cannot see all of it without scrolling the ledger sideways.');
+    }
+  }
+}
 
 function judgeWidth(where, url, width, theme, seen) {
   if (seen.scrollWidth > seen.viewport) {
@@ -1229,6 +1272,7 @@ try {
 
         measured.add(seen.pane);
 
+        if (page.key === 'wearables') judgeScopeButtons(where, seen);
         judgeWidth(where, page.url, WIDTH, theme, seen);
       }
     }

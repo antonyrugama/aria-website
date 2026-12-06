@@ -548,3 +548,31 @@ test('Show all providers undoes the scope and the App control still applies insi
   assert.deepEqual(causesTable(page).head, ['Error code', 'Runs', 'Share', 'Providers']);
   assert.equal(allText(scopeButton(page, 'polar')), 'See failed runs');
 });
+
+test('one matching failed run reads in the singular and names its app and its one start time', async () => {
+  const page = await boot();
+  scopeButton(page, 'health_connect').dispatch('click');
+  pressFilter(page, 'App', 'FitMG');
+  const box = allText(scopeBox(page));
+  assert.match(box, /What failed\. 1 of the newest 8 failed runs is Health Connect \(FitMG\)\. Most common cause: write_failed, 1 run \(100\.0%\)\./);
+  assert.match(box, /Since when\. This run started 28 Sep 2026 09:23 UTC\./);
+  assert.doesNotMatch(box, /runs are|between/);
+});
+
+test('Show all providers keeps focus on the page: on the provider\'s button, or on the ledger heading when the App filter removed it', async () => {
+  const page = await boot();
+  const clearButton = () => findAll(scopeBox(page), (n) => n.tagName === 'BUTTON' && n.textContent === 'Show all providers')[0];
+
+  scopeButton(page, 'polar').dispatch('click');
+  clearButton().dispatch('click');
+  assert.equal(page.doc.activeElement, scopeButton(page, 'polar'), 'back on the button that opened it');
+
+  scopeButton(page, 'polar').dispatch('click');
+  pressFilter(page, 'App', 'FitMG');
+  assert.equal(scopeButton(page, 'polar'), undefined, 'FitMG has no Polar failure, so Polar offers no button');
+  clearButton().dispatch('click');
+  const heading = page.doc.activeElement;
+  assert.ok(heading && heading.tagName !== 'BODY', 'focus did not fall to the body');
+  assert.equal(allText(heading), 'Sync-run ledger');
+  assert.equal(heading.getAttribute('tabindex'), '-1');
+});
