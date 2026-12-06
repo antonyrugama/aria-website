@@ -136,6 +136,7 @@ const EPS = 0.01;
    demonstrated that, which is the only reason it is not still written that way.
    Five pages, two themes, four narrow widths and two wide ones. */
 const SITE_FLOOR = 60;
+const readings = new Map();
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -360,10 +361,12 @@ async function setTheme(theme) {
   });
 }
 
-/* One reading at one (page, theme, width). The viewport is set before the
-   navigation so the media query is already resolved when the page first lays
-   out, rather than relying on a resize being observed. */
+/* The contracts and census share one reading per (page, theme, width). Set the
+   viewport before navigating so the media query applies on first layout. */
 async function measure(page, theme, width) {
+  const where = `${page.name} ${theme}/${width}px`;
+  if (readings.has(where)) return readings.get(where);
+
   await setTheme(theme);
   await cdp.send('Emulation.setDeviceMetricsOverride', {
     width, height: HEIGHT, deviceScaleFactor: 1, mobile: false
@@ -381,9 +384,7 @@ async function measure(page, theme, width) {
     await waitInPage("document.querySelector('.hero .hero-chips')",
       `${page.name}'s hero to draw its chips at ${theme}/${width}px`);
   }
-  await new Promise((r) => setTimeout(r, 250));
-  const read = await evaluate(READ);
-  const where = `${page.name} ${theme}/${width}px`;
+  const read = await evaluate(`document.fonts.ready.then(() => ${READ})`);
   assert.equal(read.error, undefined, `${where}: ${read.error}`);
   assert.equal(read.theme, theme,
     `${where}: asked for the ${theme} theme and the page painted ${read.theme}`);
@@ -393,7 +394,9 @@ async function measure(page, theme, width) {
   assert.deepEqual(read.trackKeywords, [],
     `${where}: gridTemplateColumns did not resolve to used pixel sizes — got "${read.tracksRaw}". ` +
     'Every contract in this file reads those numbers, so an unresolved value is a refusal, not a pass.');
-  return Object.assign(read, { where, width, theme, page: page.name });
+  const measured = Object.assign(read, { where, width, theme, page: page.name });
+  readings.set(where, measured);
+  return measured;
 }
 
 /* `evaluate` parses what the page returns as JSON and throws on anything the
@@ -554,7 +557,6 @@ test('above the breakpoint the hero keeps its three columns and the chips stay i
 /* The floor. Every test above loops; a loop that ran zero times asserts
    nothing and passes. This counts the readings that actually happened. */
 test('the sweep measured every hero it declared', async () => {
-  let judged = 0;
   const seen = new Set();
   for (const page of PAGES) {
     for (const theme of THEMES) {
@@ -565,14 +567,13 @@ test('the sweep measured every hero it declared', async () => {
         console.log(`  reading ${m.where}: tracks ${m.tracksRaw}; chips ${px(m.chips.left)}-` +
           `${px(m.chips.right)} top ${px(m.chips.top)}; title column ${px(m.titleCol.width)}`);
         seen.add(m.page);
-        judged++;
       }
     }
   }
   assert.deepEqual([...seen].sort(), PAGES.map((p) => p.name).sort(),
     `the sweep judged ${[...seen].join(' and ')} but declared ${PAGES.map((p) => p.name).join(' and ')}`);
-  assert.ok(judged >= SITE_FLOOR,
-    `only ${judged} of ${SITE_FLOOR} declared hero readings were judged, under the floor of ${SITE_FLOOR}`);
-  console.log(`  hero sweep: judged ${judged} hero(es) across ${PAGES.length} pages x ` +
+  assert.ok(readings.size >= SITE_FLOOR,
+    `only ${readings.size} distinct browser readings for ${SITE_FLOOR} declared hero sites`);
+  console.log(`  hero sweep: judged ${readings.size} hero(es) across ${PAGES.length} pages x ` +
     `${THEMES.length} themes x ${NARROW.length + WIDE.length} widths`);
 });

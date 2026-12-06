@@ -38,6 +38,7 @@ const PAGES = ['/ops/login.html', '/ops/setup.html'];
 const THEMES = ['dark', 'light'];
 const VENDORED = ['Geist', 'Geist Mono'];
 const ALLOWED_SHEETS = ['ops.css', 'auth-fonts.css'];
+const KILL_GRACE_MS = 5000;
 
 const MIME = {
   '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript',
@@ -94,7 +95,8 @@ function connect(url) {
   };
   return {
     ready: new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; }),
-    close: () => ws.close(),
+    isOpen: () => ws.readyState === WebSocket.OPEN,
+    close: () => { if (ws.readyState < WebSocket.CLOSING) ws.close(); },
     on: (fn) => listeners.push(fn),
     send(method, params = {}) {
       const id = ++nextId;
@@ -200,15 +202,50 @@ before(async () => {
   }
 });
 
-after(async () => {
-  if (cdp) cdp.close();
-  if (browser) {
-    const exited = new Promise((resolve) => browser.once('exit', resolve));
-    browser.kill();
-    await exited;
+function browserExited() {
+  return browser.exitCode !== null || browser.signalCode !== null;
+}
+
+function exitsWithin(ms) {
+  if (browserExited()) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const onExit = () => { clearTimeout(timer); resolve(true); };
+    const timer = setTimeout(() => { browser.off('exit', onExit); resolve(false); }, ms);
+    browser.once('exit', onExit);
+  });
+}
+
+async function stopBrowser() {
+  if (browserExited()) return;
+  try {
+    if (cdp?.isOpen()) {
+      const exited = exitsWithin(KILL_GRACE_MS);
+      // The socket can close before Chrome sends the reply.
+      await Promise.race([cdp.send('Browser.close').then(() => exited), exited]);
+    }
+  } finally {
+    for (const signal of ['SIGTERM', 'SIGKILL']) {
+      if (browserExited()) break;
+      const exited = exitsWithin(KILL_GRACE_MS);
+      browser.kill(signal);
+      await exited;
+    }
+    if (!browserExited()) throw new Error('Chrome did not exit; its profile was left intact');
   }
-  await new Promise((resolve) => server.close(resolve));
-  if (profile) fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
+
+after(async () => {
+  try {
+    if (browser) await stopBrowser();
+    if (profile) {
+      await fs.promises.rm(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 150 });
+    }
+  } finally {
+    cdp?.close();
+    if (server.listening) {
+      await new Promise((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
+    }
+  }
 });
 
 test('both pages were read in both themes, with text on them', () => {
