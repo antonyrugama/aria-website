@@ -751,7 +751,7 @@ function checkGuardCommentFigures() {
     [...read(file).matchAll(/^const ([A-Z][A-Z_\d]*)\s*=\s*(?:-?\d|\[\s*-?\d)/gm)]
       .map((match) => match[1])));
   const measured = /\(measured:\s*\d+(?:\.\d+)?\s+of\s+\d+(?:\.\d+)?\)/gi;
-  const bare = /(?<![\w.#$:/-])-?\d+(?:\.\d+)?(?:px|ms|%|x)?(?![\w.-])/;
+  const bare = /(?<![\w.#$:/-])-?\d+(?:\.\d+)?(?:px|ms|%|x)?(?![\w-]|\.\w)/;
   const counted = /(?<![\w.#$:/-])\d+(?:[-–]\d+)?\s+(?:text sites|focus indicators|result views|page loads)\b/i;
   const findings = [];
   for (const file of [...scripts, ...workflows]) {

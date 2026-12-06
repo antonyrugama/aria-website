@@ -172,6 +172,7 @@ import { WEARABLE_SYNC, SCHOOL_ROWS, SCHOOLS_LIST } from './ops-api-stub.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REGISTRY = 'ops/assets/pane-registry.js';
+// The widest value in WIDTHS is 375px.
 const WIDTHS = [375, 360, 320];
 const HEIGHT = 812;
 const THEMES = ['dark', 'light'];
