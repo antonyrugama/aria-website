@@ -540,12 +540,9 @@ async function settle(cdp, what) {
   );
 }
 
-/* The theme is decided before the first paint, so it has to be in localStorage
-   before the pane document runs -- which is why it is written on an earlier
-   document of the same origin rather than on the pane itself. The wait is for
-   the write to be READ BACK: a setItem issued against a document that does not
-   exist yet throws, and the old shape swallowed that and carried on with
-   whichever theme happened to be there. */
+/* Seed the next pane from the current same-origin document before navigating.
+   Read the write back: on the initial navigation the seed page might not
+   exist yet, and swallowing that would carry on with the wrong theme. */
 async function seedTheme(cdp, theme) {
   const deadline = Date.now() + SETTLE_BUDGET_MS;
   const expression = `(() => { try {
@@ -765,13 +762,14 @@ before(async () => {
       "addEventListener('ops:ready', function () { window.__sweepReady = true; });"
   });
 
+  // Bootstrap localStorage once; the pane already loaded can seed the next one.
+  await navigate(cdp, `${base}/ops/index.html`);
   for (const page of PAGES) {
     for (const viewport of VIEWPORTS) {
       await cdp.send('Emulation.setDeviceMetricsOverride', {
         width: viewport.width, height: viewport.height, deviceScaleFactor: 1, mobile: false
       });
       for (const theme of THEMES) {
-        await navigate(cdp, `${base}/ops/index.html`);
         await seedTheme(cdp, theme);
         await navigate(cdp, base + page.url);
         const where = `${page.key} at ${viewport.width}px in ${theme}`;
