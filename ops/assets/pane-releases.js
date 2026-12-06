@@ -879,9 +879,10 @@
       return row.rollout.kind === 'unreadable';
     });
     var unreadClause = unread.length
-      ? words(unread.map(function (row) { return platformName(row.platform); })) +
-        ': a phased release the store does not measure, so part of this share ' +
-        'sits under a ceiling that cannot be read.'
+      ? unread.map(function (row) {
+        return platformName(row.platform) + ' rollout share: not reported by ' +
+          storeName(row.platform) + '.';
+      }).join(' ')
       : null;
 
     var capped = rows.filter(function (row) {

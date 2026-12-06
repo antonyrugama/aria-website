@@ -66,6 +66,7 @@ const PANES = [
   { pane: 'history', url: '/ops/run-history.html', title: 'Run history' },
   { pane: 'alerts', url: '/ops/alerts.html', title: 'Health' },
   { pane: 'problems', url: '/ops/problems.html', title: 'Problems' },
+  { pane: 'wearables', url: '/ops/wearables.html', title: 'Wearable sync' },
   { pane: 'analytics', url: '/ops/analytics.html', title: 'Growth' },
   { pane: 'usage', url: '/ops/usage.html', title: 'Usage detail' },
   { pane: 'schools', url: '/ops/schools.html', title: 'Schools' },

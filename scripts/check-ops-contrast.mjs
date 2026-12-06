@@ -60,7 +60,7 @@
  *
  *   3. A PARSER THAT CANNOT READ A COLOUR MUST SAY SO, NEVER SKIP. Chromium
  *      serialises color-mix() as `color(srgb r g b / a)`. The monorepo's parser
- *      understood only rgb(), so 40 text sites were dropped in silence and 10
+ *      understood only rgb(), so text sites were dropped in silence and some
  *      real AA failures went with them (monorepo #10255). parseColor here reads
  *      both, and anything else is REFUSED BY NAME and fails the run.
  *
@@ -244,6 +244,14 @@ const FOCUS_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>focu
   .hdeco { background: #FFFFFF; }
   .hdeco:focus-visible { outline: 4px solid #767676; outline-offset: 6px;
     box-shadow: 0 0 0 12px #EEEEEE; }
+  /* Expose one pixel of an inset ring at the document's left edge, where
+     the surround has fewer pixels than an isolated pixel in mid-page. */
+  .hstarved { background: #FFFFFF; clip-path: inset(16px 59px 23px 0); }
+  .hstarved:focus-visible { outline: 1px solid #767676; outline-offset: -1px; }
+  /* The ring touches white on both sides; a darker surface starts beyond
+     those immediate neighbours. */
+  .hnearby { background: #FFFFFF; box-shadow: 0 0 0 11px #FFFFFF, 0 0 0 16px #CCCCCC; }
+  .hnearby:focus-visible { outline: 4px solid #767676; outline-offset: 6px; }
   /* .hclip is the fixture for Stadiora/Aria#10792, and it exists because the
      truncation gate has to see a ring the CHANGE MASK cannot.
      Geometry: the ring lands 26px out and is 4px wide, so its outer edge is
@@ -287,6 +295,8 @@ const FOCUS_HTML = `<!doctype html><html><head><meta charset="utf-8"><title>focu
 <div class="case"><div class="wrap"><div class="hfloatwrap"><div class="hfloatunder"></div><button class="hfloat"></button></div></div></div>
 <div class="case"><div class="wrap"><button class="hhalo"></button></div></div>
 <div class="case"><div class="wrap"><button class="hdeco"></button></div></div>
+<div class="caseflush"><button class="hstarved"></button></div>
+<div class="case"><div class="wrap"><button class="hnearby"></button></div></div>
 <div class="case"><div class="hclipouter"><div class="hclipmid"><button class="hclip"></button></div></div></div>
 <div class="case"><div class="wrap"><button class="hstub"></button></div></div>
 <div class="caseflush"><button class="hedge"></button></div>
@@ -2735,29 +2745,11 @@ async function measureFocusIndicators(where) {
  * as is the translucent-neighbour refusal, which cannot fire while Chromium
  * hands back PNG colour type 2.
  *
- * Also NOT COVERED, and both are constants pinned in one direction only.
- * FOCUS_MIN_ADJACENT: raising it FAR ENOUGH fails the run, because a sample
- * under the floor is refused and a refusal nothing freezes is a failure.
- * Raising it a LITTLE does not, and that distinction is not a quibble — every
- * mutation battery this file has had, this one included, raises it 8 → 9 as
- * a tolerance control and the run is unmoved, because the thinnest sample the
- * shell produces sits far above the floor. (An earlier draft of this
- * paragraph said "raising it fails the run"
- * flat, which its own battery disproves. That is Stadiora/Aria#10365's exact
- * shape occurring inside a file written to be about it, and it is recorded
- * rather than quietly corrected.) How far above is printed every run and is
- * deliberately not written here, for the same reason. Lowering it to 1 does
- * not fail either, because nothing here produces a sample between 1 and 8.
- * So what is pinned is the floor's ORDER, not its value. The unbound
- * direction is the unsafe one, where a starved sample would be judged rather
- * than refused; it is latent, not live. FOCUS_ADJACENT_RADIUS: the self-test
- * cannot tell 1 from 4, because every fixture ring sits in a large uniform
- * surround, so widening it returns the same ratios off bigger samples. The
- * full shell run does catch it. Both would close with one more fixture — a
- * ring hemmed in on every side, and a ring whose surround changes colour
- * within a few pixels — at the same seam named above, and both are left open
- * for the same reason: an unproven fixture written to answer a review is not
- * an improvement on a named gap.
+ * The focus fixtures bound both directions requested in Stadiora/Aria#10763:
+ * .hstarved is refused on a nonempty but thin surround (CT-floor), and
+ * .hnearby measures the immediate white surround rather than the darker
+ * surface just beyond it (CT-radius). NOT COVERED: the fixtures establish
+ * those boundaries, not the exact value of every possible floor or radius.
  *
  * Also NOT COVERED, and this one is a gap I measured rather than inferred:
  * the noise mask of Stadiora/Aria#10778 has NO fixture assertion behind it.
@@ -3038,7 +3030,7 @@ async function selfTest() {
 
        The BOUND is a different thing from the brackets and is still written
        down: ONE byte, not the half-byte the constant is set at, because
-       asserting `GAMUT_SLACK === 0.5 / 255` would be the constant checking
+       asserting the literal value of GAMUT_SLACK would be the constant checking
        itself. A byte is the independent contract — a slack this small can
        only be a rounding allowance on a value that should have landed in
        gamut, where one at 0.05 is a gamut policy wearing a rounding
@@ -3055,7 +3047,7 @@ async function selfTest() {
        there. (The `wide` fixture IS negative, but it is refused before the
        clamp ever runs, which is the point of it.) The lower half is pinned
        against arithmetic instead of against a rendered colour: -0.0019 is in
-       gamut by GAMUT_SLACK, so it must parse, and -0.0019 x 255 is -0.4845,
+       gamut by less than the parser's slack, so it must parse, and -0.0019 x 255 is -0.4845,
        which must come back as the byte 0. That is a statement about Math.max,
        not about this file's model of colour, so a literal is not circular
        here the way it would be for the gate.
@@ -3327,6 +3319,12 @@ async function selfTest() {
     refuses('h4', 'is not an outline', 'indicates focus with a box-shadow');
     refuses('h5', 'translucent', 'has a 50% alpha outline-color');
     refuses('hdash', 'outline-style is dashed', 'draws a dashed outline, whose gaps are not ring');
+
+    // CT-floor: a different refusal, including a completely empty sample, is not acceptable.
+    refuses('hstarved', 'pixel(s) of surface sit beside its ring',
+      'refuses a nonempty surround starved by clipping at the left document edge');
+    // CT-radius: widening the neighbourhood selects #CCCCCC (2.83:1), not white.
+    shows('hnearby', 4.5426, 'uses the immediate white surround, not the nearby grey surface');
     /* H12 — STADIORA/ARIA#10686, and it is an assertion that something is
        MEASURED rather than declined. .hmove arrives somewhere new on focus,
        which used to be refused before a pixel was counted. Photographs 2 and

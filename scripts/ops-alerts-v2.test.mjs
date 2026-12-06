@@ -2071,6 +2071,27 @@ test('the rules inventory is stated once, not in two arithmetics', async () => {
 
 /* ====================== controls that would be refused ================== */
 
+/* The AI success rate rule judges nothing below 20 runs, and a firing, an ok
+   and an insufficient-data row all have to say so: the note is not a verdict
+   about the rule's last read. No other rule carries it. */
+test('the AI success rate row says it only arms at higher volume, whatever its state', async () => {
+  for (const state of ['firing', 'ok', 'insufficient_data']) {
+    const rules = rulesFixture([
+      rule({ lastEvaluationStatus: state,
+        lastInsufficientReason: state === 'insufficient_data' ? 'below_minimum_samples' : null }),
+      rule({ ruleKey: 'queue_wait', title: 'GPU queue backing up', thresholdLabel: 'over 10 for 5m' }),
+    ]);
+    const rows = ruleRows(await boot({ rules }));
+    assert.equal(rows.length, 2);
+    const first = allText(rows[0]).replace(/\s+/g, ' ');
+    assert.match(first, /AI success rate\s*Only arms at higher volume: it needs at least 20 runs\./,
+      state + ': the AI success rate row does not carry its volume note');
+    assert.doesNotMatch(allText(rows[1]), /higher volume/,
+      state + ': another rule carries the AI success rate\'s note');
+    assert.match(first, /below 95% for 10m/, state + ': the threshold changed');
+  }
+});
+
 /* On a window the queue carries closed problems as well as open ones, so the
    same card that offers Close to an open problem is asked to draw one that is
    already closed. The closed LIST is a different builder and never had these
@@ -3289,12 +3310,12 @@ const SHEET_CITATIONS = [
   'the rules the sheet justifies by what the page draws name what it draws',
   /* The sheet cites this one wherever a layout rule is justified
      by what the page draws -- the condition pill's phrasing, the rules
-     table's columns, the cards per problem, the fact columns and the hero
-     child the chip strip is. One entry per SITE, or deleting one site is
+     table's columns, the cards per problem and the fact columns (the hero
+     child the chip strip is lost its site when the scoped copy went, #10397).
+     One entry per SITE, or deleting one site is
      green. The numbers are deliberately not restated here: each is read out
      of the sheet by sheetCount() at one site, and a second spelling of it
      with no reader is the overclaiming this file exists to stop. */
-  'the rules the sheet justifies by what the page draws name what it draws',
   'the rules the sheet justifies by what the page draws name what it draws',
   'the rules the sheet justifies by what the page draws name what it draws',
   'the rules the sheet justifies by what the page draws name what it draws',
@@ -4524,9 +4545,9 @@ test('the rules the sheet justifies by what the page draws name what it draws',
         + 'justifies .p-facts and .p-col by a different number of them');
     }
 
-    /* "Here it is the chip strip": the sheet moves the hero's THIRD child to
-       a row of its own below 980px, and .hero > .hero-chips is the selector
-       it does it with. Which child the chip strip is, is a fact about
+    /* The shared sheet moves the hero's chip strip to a row of its own below
+       980px, and .hero > .hero-chips is the selector it does it with (the
+       pane's own copy was removed under #10397). Which child the chip strip is, is a fact about
        pane-alerts.js -- reorder hero() so the chips are appended second and
        the media query moves the wrong element, silently, at a width this
        suite never renders. The child rule needs the strip to be a DIRECT
@@ -4535,16 +4556,15 @@ test('the rules the sheet justifies by what the page draws name what it draws',
     const hero = withClass(dom.doc.body, 'hero')[0];
     assert.ok(hero, 'the fixture draws no hero');
     const heroKids = (hero.childNodes || []).filter((n) => n.tagName);
-    const heroMoves = declarations(PANE_CSS).filter((d) => d.selector === '.hero > .hero-chips');
-    assert.ok(heroMoves.length >= 1, 'pane-alerts-v2.css no longer moves .hero > .hero-chips, '
-      + 'so the sentence naming the chip strip as the hero child aria.css moves is stale');
+    const heroMoves = declarations(ARIA_CSS).filter((d) => d.selector === '.hero > .hero-chips');
+    assert.ok(heroMoves.length >= 1, 'aria.css no longer moves .hero > .hero-chips, '
+      + 'so the chip strip this pane draws as its third hero child is no longer on its own row');
     assert.equal(heroKids.length, 3,
-      'the hero draws ' + heroKids.length + ' children, and pane-alerts-v2.css reasons about '
+      'the hero draws ' + heroKids.length + ' children, and the shared rule reasons about '
       + 'its third');
     assert.ok(((heroKids[2].getAttribute('class') || '').split(/\s+/)).includes('hero-chips'),
       'the hero\'s third child is ' + JSON.stringify(heroKids[2].getAttribute('class'))
-      + ', and pane-alerts-v2.css says the child aria.css drops to a row of its own below '
-      + '980px is the chip strip');
+      + ', and aria.css drops the chip strip to a row of its own below 980px');
 
     /* "label-and-value ROWS": a fact row carries both halves, so the rule
        styling the pair is not styling a single run of text. */
@@ -4712,7 +4732,7 @@ test('every test that reads the document walk asserts the walk refused nothing',
     tests: tests.length,
     readers: readers.length,
   };
-  assert.deepEqual(counts, { walkNames: 8, tests: 80, readers: 4 },
+  assert.deepEqual(counts, { walkNames: 8, tests: 81, readers: 4 },
     'the shape of this file moved under the reader census: ' + JSON.stringify(counts) + '. '
     + 'That is not a failure by itself -- it is this count refusing to be a sentence nobody '
     + 'checks. Read the numbers, and if they are right, write them here');

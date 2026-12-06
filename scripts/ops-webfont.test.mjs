@@ -110,11 +110,10 @@
  * page" means those ten.
  *
  * `login.html` and `setup.html` are the other two, and they are out of scope
- * for a different and better reason: they load `assets/ops.css` instead, which
- * declares `'Fira Sans'` and `'JetBrains Mono'` -- a different design that
- * never named Geist, so not an unfixed instance of #10806. Those two DO name
- * fonts that nothing serves, which is the same defect class in a sheet this
- * change does not own; filed separately rather than widened into here.
+ * here because they load `assets/ops.css` instead of the v2 shell, so the
+ * pane-boot procedure below does not address them. They are swept by
+ * scripts/ops-auth-fonts.test.mjs, which holds them to the same two vendored
+ * faces (Stadiora/Aria#10839).
  */
 
 import { test, before, after } from 'node:test';

@@ -22,11 +22,10 @@
         least one rule, from a sheet the page actually loads, at one of the
         places the pane put that class, as the page stands. A class no rule
         mentions is #10456 verbatim. A class whose only rules are `:hover` is
-        the same defect with the pointer moved away — the independent review of
-        antonyrugama/aria-website#71 demonstrated exactly that mutation, and
-        this check runs with no pointer over the page at all, which is the
-        state an operator's screen is in most of the time anybody is looking
-        at it.
+        the same defect with the pointer moved away. On the original #188
+        head, changing users' only `.match-row.is-selected` rule to
+        `:hover`-only reported `is-selected` as unpainted in both themes
+        (RV-hover); the sweep never moves the pointer over the page.
 
      2. Every state the pane declares to assistive technology must also be
         painted. An element carrying `aria-current`, `aria-selected`,
@@ -109,9 +108,11 @@
      the class, so a conditional variant painted on some of its sites and not
      others is not an orphan. #10456 is the case where NO site is reached.
      Hidden sites count towards being reached — a rule that sets display:none
-     is a rule doing something — but only a class with at least one site that
-     has a box is ever reported, so a class living exclusively on zero-area
-     elements is invisible to this check in both directions.
+     is a rule doing something. An unpainted class is reported if a site has a
+     box or is explicitly hidden by its own `hidden` attribute or inline
+     `display: none` (RV-hidden, RV-inline). A zero-area empty slot or a site
+     hidden only by a stylesheet still cannot make an orphan reportable
+     (RV-empty, RV-sheet).
    - **A result the scroll box still reaches.** The gate that decides whether a
      pane reached a result view asks whether the marker's carrier has a box
      inside documentElement's scroll box — its viewport rect plus the current
@@ -131,17 +132,23 @@
      would read as unreachable. Nothing on this dashboard is in that shape —
      every marker carrier on all ten panes computes static or absolute — and
      a false red there is loud rather than silent.
-   - **A result on screen but painted with nothing.** The marker gate asks
-     where a carrier is and whether the browser renders it, not what it looks
-     like once rendered. Measured at this head, all three of
-     `font-size: 0` with padding, `clip-path: inset(100%)` and an ancestor
-     `height: 0; overflow: hidden` leave the gate saying the marker shows.
-     opacity is in the same family and is deliberately not asked about, since
-     a pane mid-transition would read as hidden. The repo's own 1x1 `.sr`
-     spans are accepted carriers for the same reason, so a marker that only a
-     screen reader can reach satisfies this gate today.
-   - **The marker is judged character by character, so a marker split across
-     what the page separates still passes.** Walk the carrier's subtree, mark
+   - **A result on screen but painted with nothing.** Box reachability is
+     not a pixel test. On the original #188 head, `font-size: 0` with padding
+     on the Usage KPI alone passed because the comparison copy still drew
+     the same numbers (RV-zero-font). On both copies it failed the
+     character-reach assertion for `1,061` and `8,430` in both themes
+     (RV-zero-all). `clip-path: inset(100%)` on both copies and
+     `height: 0; overflow: hidden` on their ancestors each passed
+     (RV-inset-all, RV-ancestor-all). Opacity is not asked about, since a pane
+     mid-transition would read as hidden.
+     The 1x1 `.sr` carrier census (RV-sr) found the same results in dark and
+     light: Problems' `AO-118` had three `SPAN.sr` carriers out of five and
+     `AO-119` had two out of four; the Wearables failed-run key had only one
+     carrier, a `SPAN.sr`; Releases' `1.1.2` had a `CAPTION.sr` among its ten
+     carriers. A marker with only a screen-reader carrier can satisfy this
+     gate, as the Wearables reading did.
+   - **Character reach does not measure spacing between painted runs.** Walk
+     the carrier's subtree, mark
      every character under a display:none, content-visibility:hidden, skipped
      content-visibility:auto or visibility hidden/collapse element as not
      drawn, and mark every other character by the rect of that character: a
@@ -152,14 +159,12 @@
      box that proved reachability and the text that proved presence came from
      different places — different nodes, then different line boxes of one node
      — so the evidence is the rect of the character it is offered for. Text
-     that is not drawn is left out, as it always has been, so two halves
-     separated by an invisible sibling join: the same lenient direction as
-     the flex-item case, and what keeps an sr-only span inside a value from
-     being a false red. The cost is that a refactor splitting a marker into
-     two flex items, so the page renders "2." and "9.1" with the row's gap
-     between them, reads as shown: adjacent runs are joined with nothing
-     between, deliberately, since this clause exists to catch text drawn
-     nowhere rather than to adjudicate spacing.
+     that is not drawn is left out of this walk, and no separator is added
+     between painted runs. But the earlier presence assertion also requires
+     the marker in `#content.textContent`. In the Releases `2.9.1` fixture,
+     replacing it with `<span>2.</span><span hidden>x</span><span>9.1</span>`
+     failed as a missing `2.9.1` in both themes (RV-split): the DOM text
+     contains `2.x9.1`, so the character-reach verdict is not used.
    - **Any painted occurrence answers for all of them.** A marker that a pane
      renders twice passes when either occurrence is painted and reachable, so
      a result view that loses the copy a reader is meant to read while an
@@ -214,7 +219,10 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { SCHOOL_ROWS, SCHOOLS_LIST } from './ops-api-stub.mjs';
+/* The wearable sync reading, which the pane's own suite and the shared stub
+   already share: a literal buildWearableSyncPane result, shifted onto today's
+   UTC dates so its thirty freshness columns land where the pane draws them. */
+import { WEARABLE_SYNC, SCHOOL_ROWS, SCHOOLS_LIST } from './ops-api-stub.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REGISTRY = 'ops/assets/pane-registry.js';
@@ -877,6 +885,7 @@ function stub(pathname, body, query) {
   }
   if (pathname.startsWith('/api/ops/alerts/problems')) return { data: { problems: PROBLEMS } };
   if (pathname.startsWith('/api/ops/jobs')) return { data: JOBS };
+  if (pathname === '/api/ops/wearable-sync') return { data: WEARABLE_SYNC };
   if (pathname === '/api/ops/runs') {
     return { data: query && query.get('range') === '24h' ? RUNS_DAY : RUNS };
   }
@@ -1065,6 +1074,11 @@ const RESULT_PROOF = {
      requested, and "Access history" is the card the account column ends with. */
   /* The pane has no result view of its own: the list is what it draws. Its
      count line and first school's name are absent from every other state. */
+  /* The first failed run's key, which only the failed-runs table prints, and
+     the verdict the fixture's Polar rate-limiting draws. The pane has no form,
+     so its loaded state is its result; neither string is on an empty state or
+     the failure card. */
+  wearables: [WEARABLE_SYNC.failedRuns[0].runKey, 'Polar is rate-limited.'],
   schools: [`Showing ${SCHOOL_ROWS.length} schools`, SCHOOL_ROWS[0].school.name],
   users: ['Access history', 'Selected', DETAIL.summary.fields[1].maskedValue],
   settings: [ADMINS[0].email, AUDIT[0].reason, INTEGRATIONS.integrations[0].label]
@@ -1133,13 +1147,15 @@ const KNOWN_UNPAINTED_STATE = [];
    anybody editing this table, and a pane that stops drawing the pairs it has
    today fails rather than passing on zero comparisons.
 
-   Eleven panes are zero because their result views declare no ARIA state at
+   Twelve panes are zero because their result views declare no ARIA state at
    all. That is stated here rather than left to be inferred from a sweep that
-   silently compared nothing. Eleven, not twelve: releases draws state too, and
+   silently compared nothing. Twelve, not thirteen: releases draws state too, and
    this table said 0 for it until round 15 read the number the sweep prints
-   against the number this table demands. */
+   against the number this table demands. Wearable sync's App and Window
+   switches carry aria-pressed, but they sit in the filter bar, outside
+   #content, which is all the census reads. */
 const EXPECTED_PAIRS = {
-  overview: 0, jobs: 0, history: 0, alerts: 0, problems: 0, analytics: 0, usage: 0, delivery: 0,
+  overview: 0, jobs: 0, history: 0, alerts: 0, problems: 0, wearables: 0, analytics: 0, usage: 0, delivery: 0,
   /* One pair: the Group-the-bill-by switch's buttons, one `aria-pressed`
      group over the cuts the answer carries (ops/assets/pane-spend.js,
      `viewSwitch()`). The switch is drawn only when two or more cuts have rows,
@@ -1721,35 +1737,35 @@ const probeFor = (markers) => `(() => {
      is a rule doing something, and the App releases legend is reached only at
      the keys whose share it takes away. What no site can reach is #10456.
 
-     A class is REPORTED only if it also lands somewhere with a box. A class
-     that only ever lands on a zero-area element cannot be seen either way,
-     and an empty error container styled :not(:empty) is not an orphan for
-     being empty. */
+     An explicitly hidden result slot is still a site for result-state
+     styling. Otherwise require a box, so a stylesheet-hidden site or an
+     empty error container styled :not(:empty) does not create an orphan. */
   const seenClasses = new Map();
   let classSites = 0;
-  let visibleSites = 0;
+  let reportableSites = 0;
   for (const el of content.querySelectorAll('*')) {
     const list = el.classList;
     if (!list || !list.length) continue;
     const box = el.getBoundingClientRect();
-    const visible = box.width > 0 && box.height > 0;
+    const reportable = (box.width > 0 && box.height > 0)
+      || el.hasAttribute('hidden') || el.style?.display === 'none';
     for (const cls of list) {
       classSites += 1;
-      if (visible) visibleSites += 1;
+      if (reportable) reportableSites += 1;
       let rec = seenClasses.get(cls);
       if (!rec) {
-        rec = { cls, painted: false, visible: false, where: null, text: null };
+        rec = { cls, painted: false, reportable: false, where: null, text: null };
         seenClasses.set(cls, rec);
       }
       if (!rec.painted) rec.painted = paintsAt(el, cls);
-      if (visible && !rec.visible) {
-        rec.visible = true;
+      if (reportable && !rec.reportable) {
+        rec.reportable = true;
         rec.where = el.tagName.toLowerCase() + (el.id ? '#' + el.id : '');
         rec.text = clean(el).slice(0, 48);
       }
     }
   }
-  const unpainted = [...seenClasses.values()].filter((c) => !c.painted && c.visible);
+  const unpainted = [...seenClasses.values()].filter((c) => !c.painted && c.reportable);
 
   /* ------------------------------------- judgement 2: state pair paint */
 
@@ -2254,7 +2270,7 @@ const probeFor = (markers) => `(() => {
     hiddenMarkers,
     sheetsRead,
     ruleCount: rules.length,
-    classSites: visibleSites,
+    classSites: reportableSites,
     sitesEvaluated: classSites,
     classesSeen: seenClasses.size,
     unpainted,

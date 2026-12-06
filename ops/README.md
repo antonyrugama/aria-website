@@ -197,7 +197,7 @@ font-src = 'self'
 connect-src = 'self' https://api.runwitharia.com
 base-uri = 'none'
 form-action = 'none'
-pages carrying this exact policy = 18
+pages carrying this exact policy = 19
 ```
 
 What follows from wanting it this strict:
@@ -209,9 +209,9 @@ What follows from wanting it this strict:
   from the markup, is counted rather than remembered:
 
   ```claims id=csp-pages
-  pages in ops/ = 18
-  pages declaring the policy in a <meta> = 18
-  pages loading assets/theme.js = 18
+  pages in ops/ = 19
+  pages declaring the policy in a <meta> = 19
+  pages loading assets/theme.js = 19
   pages with an inline <script> = 0
   pages with a style attribute in markup = 0
   ```
@@ -278,6 +278,7 @@ ops/
   run-history.html      What happened
   alerts.html           Health
   problems.html         Problems
+  wearables.html        Wearable sync
   analytics.html        Growth
   usage.html            Usage detail
   spend.html            Money
@@ -290,6 +291,7 @@ ops/
   settings.html         Settings (owner only)
   assets/
     ops.css             design system, ported from the approved mocks
+    auth-fonts.css      Geist and Geist Mono for sign-in and setup, which load ops.css
     theme.js            pre-paint theme, loaded first on every page
     icons.js            inline SVG icon set
     api.js              transport: one request function, one error shape
@@ -346,6 +348,8 @@ ops/
     pane-analytics-v2.css  Growth's own shapes
     pane-usage-v2.css     Usage detail's own shapes
     pane-spend-v2.css     Money's own shapes
+    pane-wearables-v2.js     Wearable sync
+    pane-wearables-v2.css    Wearable sync's own shapes
     tour.js               the guided tour: "About this page" and "Take the
                           tour", built from the registry and the page on screen
     tour-v2.css           the tour's own shapes
@@ -360,9 +364,10 @@ something, or a file that is deleted, is a red test rather than a stale sentence
 
 ```claims id=assets-by-page
 alerts-model.js = alerts.html, index.html, problems.html
-api.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, setup.html, spend.html, usage.html, users.html
-aria.css = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, shell-v2.html, spend.html, usage.html, users.html
-aria.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, shell-v2.html, spend.html, usage.html, users.html
+api.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, setup.html, spend.html, usage.html, users.html, wearables.html
+aria.css = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, shell-v2.html, spend.html, usage.html, users.html, wearables.html
+aria.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, shell-v2.html, spend.html, usage.html, users.html, wearables.html
+auth-fonts.css = login.html, setup.html
 icons.js = login.html, setup.html
 job-actions-v2.js = jobs-live.html, run-history.html, schools.html
 login.js = login.html
@@ -383,7 +388,7 @@ pane-jobs-live-v2.css = jobs-live.html
 pane-jobs-live-v2.js = jobs-live.html
 pane-overview-v2.css = index.html
 pane-overview.js = index.html
-pane-registry.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, setup.html, spend.html, usage.html, users.html
+pane-registry.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, setup.html, spend.html, usage.html, users.html, wearables.html
 pane-releases-v2.css = releases.html
 pane-releases.js = releases.html
 pane-review-admin.css = review.html
@@ -402,16 +407,18 @@ pane-usage-v2.css = usage.html
 pane-usage.js = usage.html
 pane-users-v2.css = users.html
 pane-users.js = users.html
-session.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html
+pane-wearables-v2.css = wearables.html
+pane-wearables-v2.js = wearables.html
+session.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
 settings.js = settings.html
 setup.js = setup.html
-shell-pane-v2.css = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html
-shell-pane-v2.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html
+shell-pane-v2.css = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
+shell-pane-v2.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
 shell-v2.js = shell-v2.html
 shell.js = (no page)
-theme.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, setup.html, shell-v2.html, spend.html, usage.html, users.html
-tour-v2.css = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html
-tour.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html
+theme.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, setup.html, shell-v2.html, spend.html, usage.html, users.html, wearables.html
+tour-v2.css = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
+tour.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
 ```
 
 A file no page loads is not automatically dead: some are kept alive by the tests, which load
@@ -533,6 +540,7 @@ jobs = jobs-live.html, shell-pane-v2.js, pane-jobs-live-v2.css
 history = run-history.html, shell-pane-v2.js, pane-run-history-v2.css
 alerts = alerts.html, shell-pane-v2.js, pane-status-v2.css + pane-health-v2.css
 problems = problems.html, shell-pane-v2.js, pane-alerts-v2.css
+wearables = wearables.html, shell-pane-v2.js, pane-wearables-v2.css
 analytics = analytics.html, shell-pane-v2.js, pane-analytics-v2.css
 spend = spend.html, shell-pane-v2.js, pane-spend-v2.css
 delivery = delivery.html, shell-pane-v2.js, pane-delivery-v2.css
@@ -1220,6 +1228,7 @@ pane-status.js = /api/ops/alerts/problems, /api/ops/alerts/rules, /api/ops/jobs,
 pane-ugc.js = /api/ops/moderation/reports, /api/ops/moderation/reports/
 pane-usage.js = /api/ops/usage
 pane-users.js = /api/ops/users/, /api/ops/users/lookup
+pane-wearables-v2.js = /api/ops/wearable-sync
 ```
 
 A backend publishing `/api/ops/usage` or `/api/ops/costs` changes nothing on its own, because a
@@ -1578,6 +1587,7 @@ those panes now.
     pane-run-history-v2.css .tbl-wrap = position: relative
     pane-settings-v2.css .tbl-wrap = position: relative
     pane-usage-v2.css .u-scroll = position: relative
+    pane-wearables-v2.css .u-scroll = position: relative
     ```
 
     `.table-wrap` is the **v1** wrapper, declared in `ops.css`, which since the remodel only
@@ -1592,7 +1602,7 @@ those panes now.
 
     ```claims id=sr-span-classes
     absolutely positioned screen-reader classes = aria.css .sr, ops.css .sr-only, pane-health-v2.css .job-head, pane-health-v2.css .run-head
-    ops assets drawing one = aria.js, operate.js, pane-alerts.js, pane-analytics.js, pane-data.js, pane-delivery.js, pane-health.js, pane-releases.js, pane-spend.js, pane-status.js, pane-usage.js, pane-users.js, settings.js, shell-pane-v2.js, shell.js
+    ops assets drawing one = aria.js, operate.js, pane-alerts.js, pane-analytics.js, pane-data.js, pane-delivery.js, pane-health.js, pane-releases.js, pane-spend.js, pane-status.js, pane-usage.js, pane-users.js, pane-wearables-v2.js, settings.js, shell-pane-v2.js, shell.js
     ```
 
     Health's job and run tables hide their header rows the same way on a phone (`.job-head`, `.run-head`),
@@ -1758,9 +1768,10 @@ where the mock reads its own sample text:
   was never connected, or polled and refused, makes the same empty ladder mean nothing at all,
   and the headline says which of the three it is.
 
-`assets/pane-releases-v2.css` carries this pane's own shapes. Two rules in it are scoped
-overrides of shared stylesheets that this change is not allowed to edit; both name
-`Stadiora/Aria#10397`, which is filed to move them.
+`assets/pane-releases-v2.css` carries this pane's own shapes. It no longer carries its own copies
+of the hero-chips row and the filter note's wrapping: `aria.css` and `shell-pane-v2.css` do that
+for every pane (`Stadiora/Aria#10397`), and `scripts/ops-hero-narrow.test.mjs` measures the hero on
+this page.
 
 ### Look up a user on v2: where the pane departs from the mock
 
@@ -2101,6 +2112,7 @@ pane-run-history-v2.css .rh-content-region = outline-offset: -2px
 pane-run-history-v2.css .tbl-wrap = outline-offset: -2px
 pane-settings-v2.css .tbl-wrap = outline-offset: -2px
 pane-usage-v2.css .u-scroll = (no rule of its own; aria.css's ring, outline-offset: 2px; outline: 2px solid var(--cyan-ink))
+pane-wearables-v2.css .u-scroll = outline-offset: -2px
 ```
 
 ### Growth on v2: where the pane departs from the mock
@@ -2516,6 +2528,59 @@ does not have:
 - No rule hides a figure for width. At 390px and 320px the chart keeps its scale, the stats wrap
   to a second row and the row amounts stay beside their names.
 
+### Wearable sync on v2: where the pane departs from the mock
+
+`docs/mocks/wearables-platform/15-ops-sync-pane.html` in the Aria monorepo is the approved
+design (Stadiora/Aria#12704). The pane reads `GET /api/ops/wearable-sync?days=30`, which
+app-backend serves from the sync-run ledger and the daily freshness snapshot added in
+Stadiora/Aria#12290, and draws the verdict, the four tiles, the ledger by provider and app,
+the 30-day freshness band, the skip reasons, and the failed runs. It departs where the route
+does not carry what the mock draws, and names only the departures that carry a decision.
+
+1. **App and Window are the pane's own controls, not shell filters.** The route answers every
+   app and both windows in one read, so `App` and `Window` redraw from that answer and never
+   re-read. The registry declares no scope, range or environment filter, and a `filterNote`
+   says why: sync runs are production only. Server-side runs (a provider poll, a webhook) belong to
+   no app, so picking an app drops them from the ledger and a line under the table says how
+   many were hidden rather than letting the total silently shrink.
+2. **The freshness band ignores the App control, and says so.** Snapshots are kept per
+   provider, not per app, so the band prints the route's `scopeNote` above it and draws the
+   same thirty columns whichever app is picked.
+3. **A day with no snapshot is a labelled gap, never a short bar.** A missing day draws a
+   column marked `×`. A day the route lists in `pendingDates` (today, before the 04:40 UTC
+   freshness job; Stadiora/Aria#12702) is marked `…` as pending rather than missing, and a route
+   that sends no `pendingDates` leaves every gap marked missing. A bar of height zero would read
+   as a day on which nothing was fresh.
+4. **Degraded hides what would over-count, everywhere it is drawn.** While the ledger is behind,
+   "Silent 2 days or more" and "Lag p95" read `Hidden` with the reason, "Sync runs" says it is
+   still climbing, and each provider row in the ledger drops its silent and lag figures for
+   "silent and lag hidden while the ledger is behind" (it keeps the active-connection count and
+   the recorded runs), because a partial day under-counts runs and over-counts silence. A
+   provider with connections and no run reads "No runs so far" rather than a failure.
+5. **No drill-down page, no Provider or Error-code filter toolbar, no Export CSV, no Copy run
+   key.** The mock's section B is drawn in place instead. A provider the hero names (a failing or
+   flagged one with failed runs among the newest 50) carries a "See failed runs" button on its
+   ledger row. It narrows "Why they failed" and "Failed runs" to that provider, reading the
+   `provider` each of the 50 rows already carries, so there is no second read and no route. A
+   band above them reads what failed, since when (first and latest start, and the ledger's own
+   failed count) and what to do; the causes table gains the mock's first, latest and
+   other-providers columns; "Show all providers" undoes it. The App control still applies inside
+   it, and "of the newest 50" stays on screen, because the route sends no more than 50. The full
+   run key is text a reader can select.
+6. **A provider the ledger knows nothing about reads "No connections".** The mock draws Strava
+   as switched off; the route does not say whether a provider is off or simply unused, so the
+   pane does not guess.
+7. **Unavailable is the shell's failure card.** A 503 from the route draws the shared "This
+   pane could not be read" card with the route's own sentence, and no figure at all, rather
+   than the mock's bespoke outage block.
+8. **An error summary is masked before it is drawn.** Provider error text can carry an email
+   address or a phone number, so the failed-runs table runs every summary through
+   `maskContactDetails` first.
+
+`assets/pane-wearables-v2.css` carries this pane's own shapes. The provider header row is set
+off by a rule above it rather than a background wash, because a wash on a table cell paints over
+the shared row-hover tint that `scripts/ops-hover-contrast.test.mjs` measures.
+
 ### Known contrast debt, inherited — a historical record
 
 **This section is a record of the v1 status palette, not a reading of what pages paint today**
@@ -2780,7 +2845,7 @@ retention horizon refused, a day with no stored reading.
 | `scripts/ops-usage-v2.test.mjs` | That a rate over a group under the reporting floor is withheld with its reason and that a ratio delivered as a decimal goes through the same floor, that a window with no stored days prints its stored-day figures as not reported rather than as zero, that the two apps are never added, that a day with no reading breaks the line rather than being joined across, that the age of the answer comes from the rollup recompute rather than from the window's end — the field that makes the stale path reachable at all — and says how far behind it is once a nightly run has been missed, that an answer under the floor which carries the apps is drawn with every count and no share, including the people who came back in each week of a signup group under the floor, and the route's own sentence while one with no apps is still the too-little card, and that every picture of data is either named with its data or hidden. |
 | `scripts/ops-meter-severity.test.mjs` | Measured in pixels in Chrome, not read from the sheet: that a meter's severity is carried by a notch count as well as a hue, that its value and its fill hold their contrast against the card in both themes, and, since the Usage meters are the board's own series bars (`.meter.tone-cyan`, `tone-violet` and the rest, which carry no severity), that each series colour takes the `-ink` grade and no two of them collapse into the same fill. Run locally with `CHROME_PATH` set; it is not a CI job, and `scripts/ops-meter-severity.battery.mjs` proves each claim fails when the thing it guards is removed. |
 | `scripts/ops-spend-v2.test.mjs` | That the picker offers the four windows and each one reaches the read as `range`, with the newest pick winning when two reads cross; that a month nobody chose falls back to the closed month and one somebody chose never does; that the headline figures are the bill's own — the daily average over the days actually billed, the latest billed day, the forecast for an open month only — and that the dollar change beside the percentage is printed only when the page can reproduce the route's own basis points from the two totals; that a day, a row or a total with no source is a gap or words and never a zero; that the rows are re-summed on the page and the line under them appears only when they differ from the bill, a row with no amount being its own reason; that the `ungrouped` row is drawn with its own words and the AI row is the only violet one; that the chart's scale always tops the highest day, the chart is named with its data and draws no `<text>`, and switching the cut redraws from the answer already in hand and returns focus only to a button that held it; that no view is offered that the answer did not carry; that the budget is drawn only against the same month, from the route's own ratio and in its own currency, and its read failing is not the pane failing; that the age of the answer is printed once the poller is behind — against the answer's own publish lag rather than a constant in the pane — and a missing collection time is said; that the poller's own words are used and masked; that the date line under the title is the collection time in UTC and only when there is a bill to date; that each availability state gets its own title and the route's own sentence, an unknown state is not read as the nearest known one, and a failed read says so and its retry reads again; that the two columns stack on a narrow screen with `minmax(0, …)` tracks, a long name wraps inside its own card and no rule hides a figure for width; that the page loads the v2 sheet and no v1 one under a strict policy; that the sheet states no colour of its own, checked twice over — an allowlist over declaration values, which sees a named colour, an `oklch()` and a `color-mix()` carrying a raw one, beside the spelling match it once replaced, which sees a hex or an `rgb()` family wherever it stands including an all-numeric `#333`, a `var()` fallback, a `@keyframes` body and a property no list names; and that nothing in the module writes markup or a style attribute, that its ten CSSOM contacts set only `width`, `top` or `left`, and that the rendered pane carries no other inline property, each on the element it belongs to. **Not covered**: In a property whose name carries none of the colour-bearing words the value scan gates on — `text-decoration`, `text-emphasis` and `mask-image` are the three shapes — **anything the spelling clause cannot read** is seen by neither clause: a named colour, an `oklch()`, a `lab()`, a `color-mix()`. Not only the named colour `text-decoration: underline crimson` names (`Stadiora/Aria#10663`). The gate is what decides it: the same named colour in `border-bottom` is caught, and a hex or an `RGB()` in `text-decoration` is caught. Both clauses are case-blind, so no spelling here is covered in one case and uncovered in the other. Which properties are gated and which spellings are read is the `spend-colour-gate` block below, produced by running the guard's own two matchers rather than by reading them. Which exotic ways to write markup or a style attribute walk through the module guard, and whether the module writes any of them, is the `spend-write-gate` block below — run against the guard's own two patterns rather than counted in a sentence here, which is how this row came to say "none of the four" about a list of three. |
-| `node scripts/check-ops-result-view.mjs` | Whether a state the JavaScript can enter is one a loaded stylesheet can **paint**. It drives every pane the registry declares past its landing state to a result view, proves it arrived by a string only that view draws, and then asks two things in real Chrome with no pointer over the page: that every class the pane wrote is reached by at least one rule from a sheet that page loads, and that every positive `aria-current`/`-selected`/`-pressed`/`-checked`/`-expanded` is painted differently from the same shape without it. `Stadiora/Aria#10456` is the shape: `pane-users.js` wrote `is-selected` on the picked match, no sheet `users.html` loads had a rule for it, and every other guard stayed green for the life of the defect. Known failures are enumerated in `KNOWN_UNPAINTED` and `KNOWN_UNPAINTED_STATE`, and each entry must still reproduce. **Not covered**: what its own docblock says it cannot see, each bullet's opening heading is carried in the `guard-blind-spots` block below rather than summarised here — summarising is how this row came to list seven of that docblock's nine. The bullets themselves stay in the guard; the block binds their headings and, where a bullet hides a second blind spot behind a second bold span, the count of the spans beyond the first, summed over its bullets. |
+| `node scripts/check-ops-result-view.mjs` | Whether a state the JavaScript can enter is one a loaded stylesheet can **paint**. It drives every pane the registry declares past its landing state to a result view, proves it arrived by a string only that view draws, and then asks two things in real Chrome with no pointer over the page: that a class on a site with a box or its own `hidden` or inline `display: none` is reached by at least one rule from a loaded sheet, and that every positive `aria-current`/`-selected`/`-pressed`/`-checked`/`-expanded` is painted differently from the same shape without it. `Stadiora/Aria#10456` is the shape: `pane-users.js` wrote `is-selected` on the picked match, no sheet `users.html` loads had a rule for it, and every other guard stayed green for the life of the defect. Known failures are enumerated in `KNOWN_UNPAINTED` and `KNOWN_UNPAINTED_STATE`, and each entry must still reproduce. **Not covered**: what its own docblock says it cannot see, each bullet's opening heading is carried in the `guard-blind-spots` block below rather than summarised here — summarising is how this row came to list seven of that docblock's nine. The bullets themselves stay in the guard; the block binds their headings and, where a bullet hides a second blind spot behind a second bold span, the count of the spans beyond the first, summed over its bullets. |
 | `node scripts/check-ops-shell-v2.mjs` | Whether the custom properties resolve at all; whether all 33 of them, plus `color-scheme`, hold the exact value the design writes, per theme; whether any chart shape **or any icon on `/ops/shell-v2.html`** reaches that page with no paint; whether a shown `<tr>` is still `table-row`; and — with `aria.js` and then all scripting blocked — what paints **before** any of this runs. All of that is measured on that one page, which is the only page in the repository that draws `aria.js`'s charts and its icon gallery. It does load every other page in `ops/` afterwards, in both themes, but only to catch a console error or a page that rendered nothing: a pane shipping an unpainted icon is **not** seen here. |
 | `node scripts/check-ops-contrast.mjs` | Whether the colours a rule actually **asks for** can be read where they land: the resolved ink over the topmost paint at each run of text, as a WCAG ratio, at every rendered text site in both themes and all four states. Token pinning cannot see this — a rule asking for the wrong token leaves every token defined and correct. |
 | `node scripts/check-ops-narrow-overflow.mjs` | Every pane `assets/pane-registry.js` declares, at **each width in the `guard-constants` block below** — the list is read out of the guard, because this row said "375px and 360px" through the rebase onto the commit that added a third — in both themes: that nothing is past the right edge of the document on any of them, and that each page measured was the pane the registry pointed at, had reached its ready gate, had drawn more than a handful of elements, and had drawn **a string only that pane's loaded state draws** — Overview, App releases and Settings each answer an empty read with a failure card that passes every other gate and clears the element floor, so without that last one the sweep would shrink from ten laid-out panes to seven while still reporting ten — **measured once and written down, not derived**: which panes answer an empty read with a failure card is a runtime behaviour, and the ten is the registry's, bound by the `panes` block above. The swept count is compared against the registry's own, so a pane that silently stops being measured is a failure rather than a shorter run. On the Problems pane it additionally requires the longest sentence the pane can put in a rule row to have been laid out. Its failure message skips cells inside a horizontal scroller when it names the widest offender; that affects **diagnosis only** — the pass/fail decision is `scrollWidth > viewport` on the document and no filter touches it. |
@@ -2810,7 +2875,7 @@ it then asserts on each page is the table above.
 ```claims id=browser-guards
 check-ops-contrast.mjs = ops-contrast.yml; /ops/shell-v2.html
 check-ops-dialog-hit.mjs = ops-dialog-hit.yml; /ops/settings.html
-check-ops-narrow-overflow.mjs = ops-narrow-overflow.yml; every pane the registry declares
+check-ops-narrow-overflow.mjs = ops-narrow-overflow.yml; every pane the registry declares + /ops/shell-v2.html
 check-ops-result-view.mjs = ops-result-view.yml; every pane the registry declares + /ops/run-history.html
 check-ops-shell-v2.mjs = ops-shell-v2.yml; every page in ops/
 check-ops-theme-redraw.mjs = ops-theme-redraw.yml; every pane the registry declares + /ops/shell-v2.html
@@ -2822,6 +2887,13 @@ itself holds, evaluated out of its own declaration rather than matched as text �
 viewport is a fourth entry rather than a longer line a substring test still
 passes. Every one of these was a word in a sentence until the guard moved
 underneath it.
+
+The narrow overflow sweep also lays out the design-system reference
+`/ops/shell-v2.html` at every listed width in both themes. It verifies the
+reference title, preview content and state picker before measuring the document.
+The existing ops pane tests reject bare numbers next to named constants or
+selected printed counters in guard-script and ops-workflow comments. Use the
+run output for current totals; mark one-off observations as `(measured: N of M)`.
 
 ```claims id=guard-constants
 check-ops-contrast.mjs STATES = live, loading, empty, degraded
@@ -2942,7 +3014,7 @@ check-ops-result-view.mjs = A result view nobody drives.
 check-ops-result-view.mjs = A class judged per page, not per site.
 check-ops-result-view.mjs = A result the scroll box still reaches.
 check-ops-result-view.mjs = A result on screen but painted with nothing.
-check-ops-result-view.mjs = The marker is judged character by character, so a marker split across what the page separates still passes.
+check-ops-result-view.mjs = Character reach does not measure spacing between painted runs.
 check-ops-result-view.mjs = Any painted occurrence answers for all of them.
 check-ops-result-view.mjs = A sibling combinator's reach.
 check-ops-result-view.mjs = Paint that is not a class.
@@ -3031,10 +3103,10 @@ alerting note, not the Custom-range comment, and both `pane-users.js` citations 
 lines short — which is why none of them are typed any more.
 
 ```claims id=source-anchors
-scripts/check-ops-contrast.mjs "NOT COVERED, on purpose — this is the list of exclusions decided, not an" = line 2582
+scripts/check-ops-contrast.mjs "NOT COVERED, on purpose — this is the list of exclusions decided, not an" = line 2592
 scripts/check-ops-shell-v2.mjs "What it does NOT measure: an ink that resolves to a real colour but is too" = line 584
 ops/assets/pane-usage.js "`features.coverageNote` carries two facts" = line 1044
-ops/assets/pane-registry.js "Custom is deliberately not offered, for the same reason as Cloud costs" = line 255
+ops/assets/pane-registry.js "Custom is deliberately not offered, for the same reason as Cloud costs" = line 267
 ops/assets/pane-releases.js "The chip carries the share and nothing else" = line 179
 ops/assets/pane-releases-v2.css "The chip holds the share and nothing else" = line 208
 ops/assets/pane-users.js "Health data has no reveal control at all, and no row. Not a disabled" = line 21

@@ -103,11 +103,15 @@
  *   at a distance is a judgement no oracle makes.
  * - Whether a capture that came back uniform is uniform because the bar is
  *   blank or because the capture failed. The sweep no longer has to tell
- *   those apart: it stopped creating the second case by scrolling each meter
- *   on screen before reading it (Stadiora/Aria#10871), rather than by
+ *   those apart: it no longer relies on capturing out-of-view pixels because
+ *   it scrolls each meter on screen first (Stadiora/Aria#10871), rather than
  *   detecting a bad capture and retrying, which could swallow a genuinely
  *   blank bar. A blank bar is what the two forced-colors claims exist to
  *   catch, so a retry there would have been a guard eating its own evidence.
+ * - Whether `idx` still indexes the document's `.meter` list after geometry
+ *   filtering. Renumbering after the filter stayed green (13 passed, MS-idx
+ *   in #188): Usage's loading and empty states dropped every meter, not a
+ *   meter before one that was measured. No measured state exercised a shift.
  * - The UNFILLED track's own visibility against the card behind it. Measured
  *   by this sweep's instrument on the surfaces that actually surround a meter
  *   -- 1.21:1 to 1.34:1 in dark and 1.24:1 to 1.33:1 in light, n=46 per theme
@@ -729,36 +733,29 @@ async function readCard(box, fillL) {
   return ratioL(strips[0], fillL) <= ratioL(strips[1], fillL) ? strips[0] : strips[1];
 }
 
-/* Puts one meter on screen and re-reads it there. Three things make this the
-   fix for #10871 rather than a tidy-up:
+/* Puts one meter on screen and re-reads it there. Measurements at 1440x1000
+   on 7096ec6 (#188, MS-geometry), at scroll origin in both themes:
 
-   - The clip is in DOCUMENT coordinates in both capture modes. Measured, not
-     assumed: a clip of `rect + scroll offset` taken with
-     `captureBeyondViewport: false` after scrolling came back byte-identical
-     -- 1.0000 pixel agreement, three meters -- to the unscrolled
-     `captureBeyondViewport: true` capture this file used to take. So the
-     numbers do not move; only where they are read from does.
-   - `captureBeyondViewport` rasterises a region that was never on screen, and
-     a capture that returns before that region has rasterised is UNIFORM. A
-     uniform strip measures exactly 1.00:1, which reds the value ratchet on a
-     bar that is fine. Seen once in fourteen runs, with a second sweep running
-     on the same machine. Every meter on this board sits between y=3322 and
-     y=4463 at a 1000px viewport, so every capture took that path.
-   - The invariant that actually removes the dependency is `the pixels about
-     to be read are on screen`, and ONE thing asserts it: the `covered` probe
-     below, which reports a point outside the viewport and a point behind the
-     sticky topbar in the same breath because both mean the same thing --
-     what gets captured there is not the bar. A separate precondition in
-     `shoot` was written first and deleted: the probe reaches it first in
-     every case, so no mutation could kill it, and an assertion nothing can
-     kill is dead code wearing a guard's clothes.
-   - `captureBeyondViewport: false` is belt and braces, not the fix. T13 in
-     the battery puts `true` back with the scroll left in and stays GREEN on
-     purpose: with the region on screen, both modes return identical pixels.
+   - Usage live and degraded: five meters with document tops y=1193.4 to
+     1366.4 and centres y=1196.4 to 1369.4. Its loading and empty states had
+     only zero-area meter nodes. No other pane drew a meter in the sweep.
+   - The four synthetic Evaluations meters start at y=44, 82, 120 and 158
+     (centres 47, 85, 123 and 161), including with forced colors.
+   - On three live Usage meters per theme, all 60 unscrolled
+     `captureBeyondViewport: true` shots agreed pixel for pixel with scrolled
+     `false` shots using `rect + scroll offset` as the document clip. The
+     scrolled modes agreed too, and the centred probe reported `[]` in each
+     comparison. This does not reproduce the historical 1.00:1 capture seen
+     once in fourteen runs. Early capture before rasterization is an
+     inference, not a measured cause. Scrolling removes the need for the
+     out-of-view capture without retrying a genuinely blank bar.
 
-   A retry on a uniform capture would also have worked and is the worse trade,
-   because it could swallow a genuinely blank bar -- which is exactly what the
-   forced-colors claims exist to catch. */
+   The `covered` probe checks three points along the meter's centre line
+   before the screenshot. Removing the scroll reported three off-screen
+   points on dark Usage's first meter (T11). Requesting start alignment
+   instead passed with and without the probe; T14 does not exercise
+   occlusion on this layout. The probe diagnoses viewport hit-test failures
+   before the pixel assertions; it does not classify the captured pixels. */
 function focusMeter(idx) {
   return `(function () {
   var el = document.querySelectorAll('.meter')[${idx}];
@@ -902,12 +899,7 @@ async function measurePane(pane, state, theme, { synthetic = false } = {}) {
     const at = await evaluate(focusMeter(m.idx));
     const where = `${theme}/${pane}/${state} meter ${m.idx}`;
     assert.ok(!at.error, `${where}: ${at.error}`);
-    /* Scrolling is new reach for this file, so it says what it reached. This
-       is the only thing asserting the pixels are on screen, and it reports
-       off-screen and occluded identically because they mean the same thing:
-       T11 kills it with `off screen`, T14 with `header#topbar`, the sticky
-       bar at aria.css:382 that `block: 'start'` would park every meter
-       under. */
+    /* Report why a point is not an unobstructed hit before testing pixels. */
     assert.deepEqual(at.covered, [],
       `${where} cannot be measured where it sits: ${at.covered.join(', ')}`);
     assert.deepEqual(at.tones, m.tones, `${where} changed tone between the read and the scroll`);

@@ -20,11 +20,12 @@ on:
       - 'ops/assets/**'
       - 'ops/*.html'
       - 'ops/README.md'
+      - 'scripts/check-ops-*.mjs'
       - 'scripts/*.test.mjs'
       - 'scripts/ops-dom-harness.mjs'
       - 'scripts/ops-api-stub.mjs'
       - 'scripts/ops-spend-fixture.mjs'
-      - '.github/workflows/ops-pane-tests.yml'
+      - '.github/workflows/ops-*.yml'
   push:
     branches: [main]
     paths:
@@ -32,11 +33,12 @@ on:
       - 'ops/assets/**'
       - 'ops/*.html'
       - 'ops/README.md'
+      - 'scripts/check-ops-*.mjs'
       - 'scripts/*.test.mjs'
       - 'scripts/ops-dom-harness.mjs'
       - 'scripts/ops-api-stub.mjs'
       - 'scripts/ops-spend-fixture.mjs'
-      - '.github/workflows/ops-pane-tests.yml'
+      - '.github/workflows/ops-*.yml'
   workflow_dispatch:
 
 permissions:

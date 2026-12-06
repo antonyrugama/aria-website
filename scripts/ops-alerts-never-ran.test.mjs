@@ -339,13 +339,15 @@ function routeRows(dom) {
   });
 }
 
-/* Every rule row's state cell, keyed by the rule's title. */
+/* Every rule row's state cell, keyed by the rule's title: the .t-main inside
+   the first cell, since the cell may carry a note beneath it. */
 function ruleStates(dom) {
   const out = {};
   findAll(shownPanel(dom), (n) => n.tagName === 'TR').forEach((row) => {
     const cells = findAll(row, (n) => n.tagName === 'TD');
     if (cells.length < 4) return;
-    out[allText(cells[0]).trim()] = allText(cells[3]).replace(/\s+/g, ' ').trim();
+    const title = findAll(cells[0], (n) => hasClass(n, 't-main'))[0] || cells[0];
+    out[allText(title).trim()] = allText(cells[3]).replace(/\s+/g, ' ').trim();
   });
   return out;
 }

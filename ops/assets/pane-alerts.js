@@ -1559,10 +1559,19 @@
       return section;
     }
 
-    /* A rule by its title, or by its key when it has none worth printing. */
+    /* A rule's name, or its key when it has none worth printing. */
     function ruleName(rule) {
       return textOf(rule.title) || trimmed(rule.ruleKey);
     }
+
+    /* A rule that only judges once it has enough runs to judge, so a quiet
+       rule on a quiet day is not read as a healthy one. The sentence is
+       always drawn, not only while the rule says it has too few samples: the
+       threshold column cannot say it, and the verdict pill only says it after
+       the fact. */
+    var VOLUME_NOTES = {
+      ai_success_rate: 'Only arms at higher volume: it needs at least 20 runs.'
+    };
 
     /* The table lays the row out; the row's only class is its tint. It used
        to carry `rule-row`, which only the deleted v1 sheet painted
@@ -1574,6 +1583,9 @@
 
       var name = h('td');
       name.appendChild(h('div', { className: 't-main', text: ruleName(rule) }));
+      if (VOLUME_NOTES[rule.ruleKey]) {
+        name.appendChild(h('div', { className: 't-sub', text: VOLUME_NOTES[rule.ruleKey] }));
+      }
       var feeding = queue.filter(function (problem) {
         return problem.ruleKey === rule.ruleKey && problem.status !== 'closed';
       })[0];

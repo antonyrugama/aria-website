@@ -102,21 +102,17 @@
      here.
    - **An overflow a container clips.** The verdict is the width of the
      document, so an element that overruns inside an ancestor that clips it
-     never reaches the document and is invisible here on every pane. Measured:
-     deleting **all five** copies of `.hero > .hero-chips { grid-column: 1 / -1
-     }`, each at its own site inside its file's existing `@media (max-width:
-     980px)` block — pane-alerts-v2.css, pane-overview-v2.css,
-     pane-releases-v2.css, pane-settings-v2.css and the shared assets/aria.css
-     — collapses the hero's title column to 0px on three panes and to 41px on
-     App releases, and `.hero` itself then reports scrollWidth 398 against
-     clientWidth 343, while `documentElement.scrollWidth` stays 375 and this
-     check stays green in both states. Deleting only the four per-pane copies
-     is a no-op: 4bf94af (PR #92) added the fifth to the shared sheet, so
-     either set alone is masked by the other. This bullet published the
-     four-site version until round 2 of PR #103 re-ran it. That defect class
-     needs an element-level check; scripts/ops-hero-narrow.test.mjs already
-     binds the hero half of it on /ops/shell-v2.html, where the shared rule is
-     unmasked, and the rest is filed as Stadiora/Aria#10397.
+     never reaches the document and is invisible here on every pane. Measured
+     before the scoped copies came out under #10397 (only the shared aria.css
+     rule remains): deleting **all five** copies of
+     `.hero > .hero-chips { grid-column: 1 / -1 }` collapsed the hero's title
+     column to 0px on three panes and to 41px on App releases, and `.hero`
+     itself then reported scrollWidth 398 against clientWidth 343, while
+     `documentElement.scrollWidth` stayed 375 and this check stayed green in
+     both states. That defect class needs an element-level check;
+     scripts/ops-hero-narrow.test.mjs binds it on /ops/shell-v2.html,
+     settings, problems, releases and wearables, where the shared rule is the
+     only one in play.
    - **Anything out of the document's flow, and anything past the left edge.**
      `documentElement.scrollWidth` does not grow for a `position: fixed` box
      however far past the right edge it sits, and it does not grow for any box
@@ -157,7 +153,8 @@
      also the only two pages still linking assets/ops.css, so the one
      stylesheet Stadiora/Aria#7365 and #7366 were filed against has never been
      laid out narrow by anything. check-ops-shell-v2.mjs loads both, at 1440px
-     only.
+     only. The non-pane reference shell is included explicitly; other pages
+     outside the registry are not discovered by this sweep.
 
    Usage:  node scripts/check-ops-narrow-overflow.mjs
    Chrome: CHROME_PATH, or the usual install locations on Linux and Windows.
@@ -168,7 +165,10 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { SCHOOL_ROWS, SCHOOLS_LIST } from './ops-api-stub.mjs';
+/* The wearable sync reading, which the pane's own suite and the shared stub
+   already share: a literal buildWearableSyncPane result, shifted onto today's
+   UTC dates so its thirty freshness columns land where the pane draws them. */
+import { WEARABLE_SYNC, SCHOOL_ROWS, SCHOOLS_LIST } from './ops-api-stub.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REGISTRY = 'ops/assets/pane-registry.js';
@@ -274,6 +274,11 @@ const PAGES = Object.keys(DECLARED).map((key) => ({
      held to is no line at all, not its registry question. */
   question: DECLARED[key].plainHead ? '' : DECLARED[key].question
 }));
+
+const REFERENCE = {
+  key: 'shell-v2', file: 'ops/shell-v2.html', url: '/ops/shell-v2.html',
+  title: 'Design system v2', markers: ['Preview states']
+};
 
 /* Both of these stop the run before a browser is started, because either one
    means the sweep about to happen would not be the sweep this file claims. */
@@ -765,6 +770,10 @@ const PROOF = {
   releases: [RELEASES.sources[0].label, RELEASES.sources[1].label],
   /* The list's count line and the first school's name, neither of which the
      empty, no-match or read-failed card prints. */
+  /* The first failed run's key, which only the failed-runs table prints, and
+     the verdict the fixture's Polar rate-limiting draws. Neither is on an empty
+     state or a failure card. */
+  wearables: [WEARABLE_SYNC.failedRuns[0].runKey, 'Polar is rate-limited.'],
   schools: [`Showing ${SCHOOL_ROWS.length} schools`, SCHOOL_ROWS[0].school.name],
   users: ['Nothing looked up yet'],
   settings: [ADMINS[0].email, AUDIT[0].reason, INTEGRATIONS.integrations[0].label]
@@ -818,6 +827,7 @@ function stub(pathname, query) {
     return { data: { problems: [PROBLEM] } };
   }
   if (pathname.startsWith('/api/ops/jobs')) return { data: JOBS };
+  if (pathname === '/api/ops/wearable-sync') return { data: WEARABLE_SYNC };
   if (pathname === '/api/ops/runs') {
     return { data: query && query.get('range') === '24h' ? RUNS_DAY : RUNS };
   }
@@ -898,10 +908,10 @@ async function devtoolsPort(profile) {
   throw new Error('Chrome never reported a DevTools port');
 }
 
-async function devtools(port, pathname, method) {
+async function devtools(port, pathname) {
   for (let i = 0; i < 100; i++) {
     try {
-      const res = await fetch(`http://127.0.0.1:${port}${pathname}`, { method });
+      const res = await fetch(`http://127.0.0.1:${port}${pathname}`);
       if (res.ok) return await res.json();
     } catch { /* browser not listening yet */ }
     await new Promise((r) => setTimeout(r, 100));
@@ -994,6 +1004,26 @@ const probeFor = (markers) => `(() => {
   }
   past.sort((a, b) => b.right - a.right);
 
+  /* A control inside a sideways scroller that sits past the scroller's own
+     visible edge never reaches the document, so the sweep above cannot see
+     it, and the reader has to guess to scroll to find it. Measured against
+     the scroller's fractional getBoundingClientRect, which is the box that
+     clips, and not against the viewport. Only .ws-scope-btn and the provider
+     header .ws-head that holds it are read: other panes put controls inside a
+     scroller on purpose. */
+  const scopeButtons = [...document.querySelectorAll('.ws-scope-btn, .ws-head')].map((button) => {
+    const clip = button.closest('.u-scroll');
+    const box = button.getBoundingClientRect();
+    const edge = clip ? clip.getBoundingClientRect() : null;
+    return {
+      text: button.classList.contains('ws-head') ? 'provider header' : (button.textContent || '').trim(),
+      left: box.left,
+      right: box.right,
+      clipLeft: edge ? edge.left : null,
+      clipRight: edge ? edge.right : null
+    };
+  });
+
   const content = document.getElementById('content');
   const title = document.querySelector('.page-title');
   /* Two spellings again, for the same two shells: the v2 shell's top bar calls
@@ -1027,6 +1057,7 @@ const probeFor = (markers) => `(() => {
     /* Against the untruncated text, and reported as what is MISSING rather
        than as a boolean, so a failure can name the marker it did not find. */
     missing: ${JSON.stringify(markers)}.filter((m) => contentText.indexOf(m) === -1),
+    previewButtons: [...document.querySelectorAll('#stateSeg button')].map((button) => button.dataset.value),
     /* The rules table's body rows, found by structure: their only class is
        a severity tint that most rows do not carry (Stadiora/Aria#10644,
        #12565). */
@@ -1042,7 +1073,8 @@ const probeFor = (markers) => `(() => {
          becomes /s+/g, which strips every letter s out of the row. */
       return (row.textContent || '').replace(/\\s+/g, ' ').trim();
     }),
-    past: past.slice(0, 10)
+    past: past.slice(0, 10),
+    scopeButtons: scopeButtons
   });
 })()`;
 
@@ -1054,7 +1086,46 @@ const failures = [];
    404s, names another pane, or never reaches its ready gate is not in here,
    which is what makes the count at the bottom worth asserting. */
 const measured = new Set();
+let referenceProbes = 0;
 let probes = 0;
+
+/* The wearables ledger's "See failed runs" buttons are the pane's only way
+   into the failure journey, so each one has to be visible in the ledger's
+   scroll box without scrolling it. The fixture's hero names Polar and Health
+   Connect, so at least two must be there: none would be a vacuous pass. */
+function judgeScopeButtons(where, seen) {
+  const buttons = seen.scopeButtons.filter((b) => b.text !== 'provider header');
+  if (buttons.length < 2) {
+    failures.push(`${where}: expected the ledger to offer "See failed runs" for Polar and Health ` +
+      `Connect and found ${buttons.length} button(s), so their position was not measured.`);
+    return;
+  }
+  for (const b of seen.scopeButtons) {
+    if (b.clipRight === null) {
+      failures.push(`${where}: the ${b.text} is not inside a scroll box, so there is no edge to measure it against.`);
+    } else if (b.right > b.clipRight + 0.5 || b.left < b.clipLeft - 0.5) {
+      failures.push(`${where}: the "${b.text}" spans ${b.left.toFixed(2)}px to ${b.right.toFixed(2)}px ` +
+        `but the ledger's scroll box shows ${b.clipLeft.toFixed(2)}px to ${b.clipRight.toFixed(2)}px, ` +
+        'so the reader cannot see all of it without scrolling the ledger sideways.');
+    }
+  }
+}
+
+function judgeWidth(where, url, width, theme, seen) {
+  if (seen.scrollWidth > seen.viewport) {
+    const worst = seen.past
+      .map((e) => `      ${e.tag}.${e.cls.split(' ').join('.')} ends at ${e.right}px${e.text ? ` ("${e.text}")` : ''}`)
+      .join('\n');
+    failures.push(
+      `${where}: the page scrolls sideways — ` +
+      `documentElement.scrollWidth is ${seen.scrollWidth}, viewport is ${seen.viewport}.\n` +
+      `    Past the right edge:\n${worst}`);
+  } else {
+    console.log(`ok  ${url} at ${width}px, ${theme} theme: ` +
+      `scrollWidth ${seen.scrollWidth} <= ${seen.viewport}, ` +
+      `${seen.contentElements} elements drawn`);
+  }
+}
 
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const PORT = server.address().port;
@@ -1069,51 +1140,67 @@ const browser = spawn(chromePath(), [
   '--force-device-scale-factor=1', '--force-prefers-reduced-motion', 'about:blank'
 ], { stdio: 'ignore' });
 
-let cdp;
+let control;
+const tabs = [];
 try {
   const cdpPort = await devtoolsPort(profile);
-  const target = await devtools(cdpPort, '/json/new?about:blank', 'PUT');
-  cdp = connect(target.webSocketDebuggerUrl);
-  await cdp.ready;
-
-  await cdp.send('Page.enable');
-  await cdp.send('Runtime.enable');
+  const version = await devtools(cdpPort, '/json/version');
+  control = connect(version.webSocketDebuggerUrl);
+  await control.ready;
 
   const origin = `http://127.0.0.1:${PORT}`;
-  await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
-    source:
-      "try {" +
-      "localStorage.setItem('ops-api-base', " + JSON.stringify(origin) + ");" +
-      "sessionStorage.setItem('ops-refresh', JSON.stringify({ t: 'stub', s: 'adm_1' }));" +
-      "} catch (e) {}"
-  });
+  for (const theme of THEMES) {
+    // Separate contexts keep the tabs from overwriting each other's stored theme.
+    const { browserContextId } = await control.send('Target.createBrowserContext', { disposeOnDetach: true });
+    const { targetId } = await control.send('Target.createTarget', { url: 'about:blank', browserContextId });
+    const targets = await devtools(cdpPort, '/json/list');
+    const target = targets.find((tab) => tab.id === targetId);
+    if (!target) throw new Error(`Chrome did not expose the ${theme} narrow sweep target`);
+    const cdp = connect(target.webSocketDebuggerUrl);
+    tabs.push({ cdp, theme });
+    await cdp.ready;
+    await cdp.send('Page.enable');
+    await cdp.send('Runtime.enable');
+    await cdp.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-color-scheme', value: theme }]
+    });
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+      source:
+        "try {" +
+        "localStorage.setItem('ops-theme', " + JSON.stringify(theme) + ");" +
+        "localStorage.setItem('ops-api-base', " + JSON.stringify(origin) + ");" +
+        "sessionStorage.setItem('ops-refresh', JSON.stringify({ t: 'stub', s: 'adm_1' }));" +
+        "} catch (e) {}"
+    });
+  }
 
   for (const WIDTH of WIDTHS) {
-    await cdp.send('Emulation.setDeviceMetricsOverride', {
-      width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: true
-    });
-
-    for (const theme of THEMES) {
-      await cdp.send('Emulation.setEmulatedMedia', {
-        features: [{ name: 'prefers-color-scheme', value: theme }]
+    for (const { cdp } of tabs) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
+        width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: true
       });
-      await cdp.send('Runtime.evaluate', {
-        expression: "try { localStorage.setItem('ops-theme', " + JSON.stringify(theme) + "); } catch (e) {}"
-      });
+    }
 
-      for (const page of PAGES) {
-        const where = `${page.key} (${page.file}) at ${WIDTH}px, ${theme} theme`;
+    for (const page of [...PAGES, REFERENCE]) {
+      const reference = page === REFERENCE;
+      // Keep both tabs on the same pane because the stub's Usage answer depends on it.
+      measuring = page.key;
 
+      const readings = await Promise.all(tabs.map(async ({ cdp, theme }) => {
         cdp.reset();
-        measuring = page.key;
         await cdp.send('Page.navigate', { url: origin + page.url });
         await cdp.once('Page.loadEventFired');
-        await new Promise((r) => setTimeout(r, SETTLE_MS));
+        // The reference controller draws synchronously and makes no API reads.
+        if (!reference) await new Promise((r) => setTimeout(r, SETTLE_MS));
 
         const evaluated = await cdp.send('Runtime.evaluate', {
-          expression: probeFor(PROOF[page.key]), returnByValue: true
+          expression: probeFor(reference ? page.markers : PROOF[page.key]), returnByValue: true
         });
-        const seen = JSON.parse(evaluated.result.value);
+        return { theme, seen: JSON.parse(evaluated.result.value) };
+      }));
+
+      for (const { theme, seen } of readings) {
+        const where = `${page.key} (${page.file}) at ${WIDTH}px, ${theme} theme`;
         probes += 1;
 
         /* Everything from here to the scrollWidth comparison is evidence that
@@ -1124,6 +1211,22 @@ try {
         if (seen.theme !== theme) {
           failures.push(`${where}: the page applied the ${seen.theme} theme, so this ` +
             `measurement is of ${seen.theme} and the ${theme} run never happened.`);
+          continue;
+        }
+        if (reference) {
+          if (seen.title !== page.title || seen.contentElements < MIN_CONTENT_ELEMENTS || seen.missing.length) {
+            failures.push(`${where}: expected the rendered ${page.title} reference with ${page.markers.join(', ')}; ` +
+              `saw ${JSON.stringify(seen.title)}, ${seen.contentElements} elements and ` +
+              `missing markers ${JSON.stringify(seen.missing)}.`);
+            continue;
+          }
+          if (seen.previewButtons.join('|') !== 'live|loading|empty|degraded') {
+            failures.push(`${where}: the preview switcher (#stateSeg) did not draw its state buttons: ` +
+              JSON.stringify(seen.previewButtons));
+            continue;
+          }
+          referenceProbes += 1;
+          judgeWidth(where, page.url, WIDTH, theme, seen);
           continue;
         }
         if (seen.pane !== page.key) {
@@ -1183,24 +1286,14 @@ try {
 
         measured.add(seen.pane);
 
-        if (seen.scrollWidth > seen.viewport) {
-          const worst = seen.past
-            .map((e) => `      ${e.tag}.${e.cls.split(' ').join('.')} ends at ${e.right}px${e.text ? ` ("${e.text}")` : ''}`)
-            .join('\n');
-          failures.push(
-            `${where}: the page scrolls sideways — ` +
-            `documentElement.scrollWidth is ${seen.scrollWidth}, viewport is ${seen.viewport}.\n` +
-            `    Past the right edge:\n${worst}`);
-        } else {
-          console.log(`ok  ${page.url} at ${WIDTH}px, ${theme} theme: ` +
-            `scrollWidth ${seen.scrollWidth} <= ${seen.viewport}, ` +
-            `${seen.contentElements} elements drawn`);
-        }
+        if (page.key === 'wearables') judgeScopeButtons(where, seen);
+        judgeWidth(where, page.url, WIDTH, theme, seen);
       }
     }
   }
 } finally {
-  if (cdp) cdp.close();
+  for (const { cdp } of tabs) cdp.close();
+  if (control) control.close();
   browser.kill();
   server.close();
   try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* best effort */ }
@@ -1211,7 +1304,8 @@ try {
    halfway, a pane list that shrank back to the one page this check started
    life with — would otherwise report every pane it did reach as fitting and
    exit 0 on a page count nobody looked at. */
-const expectedProbes = PAGES.length * WIDTHS.length * THEMES.length;
+const expectedReferenceProbes = WIDTHS.length * THEMES.length;
+const expectedProbes = PAGES.length * expectedReferenceProbes + expectedReferenceProbes;
 if (measured.size === 0) {
   failures.push('no pane was measured at all: every page failed before its width was read.');
 } else if (measured.size !== PAGES.length) {
@@ -1220,11 +1314,16 @@ if (measured.size === 0) {
     `Never measured: ${missing.join(', ')}.`);
 }
 if (probes !== expectedProbes) {
-  failures.push(`${expectedProbes} page loads were due (${PAGES.length} panes x ${WIDTHS.length} ` +
+  failures.push(`${expectedProbes} page loads were due (panes and reference x ${WIDTHS.length} ` +
     `widths x ${THEMES.length} themes) and ${probes} were read.`);
+}
+if (referenceProbes !== expectedReferenceProbes) {
+  failures.push(`${REFERENCE.url}: ${referenceProbes} of ${expectedReferenceProbes} reference layouts ` +
+    'reached the width assertion.');
 }
 
 console.log(`\nSwept ${measured.size} of the ${PAGES.length} panes ${REGISTRY} declares, ` +
+  `and ${referenceProbes} of ${expectedReferenceProbes} reference layouts, ` +
   `at ${WIDTHS.join('px and ')}px, in the ${THEMES.join(' and ')} themes: ` +
   `${probes} page loads measured.`);
 
@@ -1237,5 +1336,5 @@ if (failures.length) {
   process.exit(1);
 }
 
-console.log('Every pane fits ' + WIDTHS.join('px and ') + 'px in both themes.');
+console.log('Every pane and the reference shell fit ' + WIDTHS.join('px and ') + 'px in both themes.');
 process.exit(0);

@@ -1169,7 +1169,7 @@ test('a paused phased release reports no share rather than none', async () => {
     'a paused rollout is not saying its share is unreported');
   assert.doesNotMatch(storeText(dom, 'App Store Connect'), /Under way/,
     'the store block says "Under way" directly under a stopped-release pill');
-  assert.match(shareCardText(dom), /cannot be read/,
+  assert.match(shareCardText(dom), /iOS rollout share: not reported by the App Store\./,
     'the share sentence does not say a paused ceiling is unreadable');
 
   /* The other arm: a halted track that DOES carry a share still prints it, so
@@ -1196,7 +1196,7 @@ test('a live track with no staged rollout is an absence, not an unreadable share
   const row = rowText(dom, 'iOS');
   assert.doesNotMatch(row, /Not reported by/,
     'a live track with no staged rollout is being drawn as an unreadable share');
-  assert.doesNotMatch(liveText(dom), /cannot be read/);
+  assert.doesNotMatch(liveText(dom), /rollout share: not reported/);
   assert.match(row, /No staged rollout/,
     'the row lost the words for an absent rollout, so the assertions above ' +
     'would pass on a row that says nothing');
@@ -1292,9 +1292,12 @@ test('one store phasing and the other finished still says the ceiling is unreada
   assert.doesNotMatch(shareCardText(dom), /no store is capping/,
     'the sentence claims no store is capping while Apple is capping by an ' +
     'amount it will not report');
-  assert.match(shareCardText(dom), /iOS: a phased release the store does not measure/,
+  assert.match(shareCardText(dom), /iOS rollout share: not reported by the App Store\./,
     'the sentence does not name the unreadable ceiling either, so the ' +
     'assertion above would pass on a sentence that says nothing');
+  assert.doesNotMatch(shareCardText(dom), /phased release the store does not measure|cannot be read/,
+    'the stand-alone caption has gone back to the long phased-release explanation, which ' +
+    'belongs to the route\'s own note');
   assert.doesNotMatch(shareCardText(dom), /a ceiling the store set/,
     'a measured ceiling is being reported where there is none, which would ' +
     'mean this fixture never reached the branch under test');

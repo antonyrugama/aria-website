@@ -504,7 +504,7 @@ async function navigate(cdp, url) {
 /* Waits for the page to stop changing, or says what it was waiting on. `what`
    is the caller's description of the step, so the failure names the pane and
    the state rather than a line number. */
-async function settle(cdp, what) {
+async function settle(cdp, networkInFlight, what) {
   const deadline = Date.now() + SETTLE_BUDGET_MS;
   let last = null;
   let repeats = 0;
@@ -538,27 +538,6 @@ async function settle(cdp, what) {
     'a page that never booted or never finished reading. Either way the sweep ' +
     'refuses to measure it, because a half-drawn pane reads exactly like a clean one.'
   );
-}
-
-/* The theme is decided before the first paint, so it has to be in localStorage
-   before the pane document runs -- which is why it is written on an earlier
-   document of the same origin rather than on the pane itself. The wait is for
-   the write to be READ BACK: a setItem issued against a document that does not
-   exist yet throws, and the old shape swallowed that and carried on with
-   whichever theme happened to be there. */
-async function seedTheme(cdp, theme) {
-  const deadline = Date.now() + SETTLE_BUDGET_MS;
-  const expression = `(() => { try {
-    localStorage.setItem('ops-theme', ${JSON.stringify(theme)});
-    return localStorage.getItem('ops-theme');
-  } catch (e) { return '?' + e.name; } })()`;
-  let last = null;
-  while (Date.now() < deadline) {
-    last = await evaluate(cdp, expression);
-    if (last === theme) return;
-    await new Promise((r) => setTimeout(r, SETTLE_POLL_MS));
-  }
-  throw new Error(`could not seed theme ${theme} into localStorage. Last reading: ${last}`);
 }
 
 /* applyState is synchronous -- it toggles data-shown across the document and
@@ -716,15 +695,70 @@ const PROBE = (scrollBy, minScroll) => `(() => {
 /* ------------------------------------------------------------------ sweep */
 
 let browser = null;
-let cdp = null;
 let profile = null;
-let networkInFlight = new Map();
+const connections = [];
 const readings = [];
 const panesSeen = new Set();
 const applications = [];
 const settles = [];
 const themings = [];
 let srPositions = new Set();
+
+async function sweepTheme(port, control, base, theme) {
+  const { browserContextId } = await control.send('Target.createBrowserContext', { disposeOnDetach: true });
+  const { targetId } = await control.send('Target.createTarget', { url: 'about:blank', browserContextId });
+  const targets = await devtools(port, '/json/list');
+  const tab = targets.find((target) => target.id === targetId);
+  if (!tab) throw new Error(`Chrome did not expose the ${theme} scroll sweep target`);
+  const cdp = connect(tab.webSocketDebuggerUrl);
+  connections.push(cdp);
+  await cdp.ready;
+  await cdp.send('Page.enable');
+  await cdp.send('Runtime.enable');
+  const networkInFlight = trackNetwork(cdp);
+  await cdp.send('Network.enable');
+
+  /* Seeded before the document runs rather than after, because the shell
+     decides both its session and its theme before it paints: set afterwards
+     and every pane answers with the sign-in page instead, which has no tables
+     and would make this sweep pass by having nothing to judge. */
+  await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+    source:
+      `localStorage.setItem('ops-theme', ${JSON.stringify(theme)});` +
+      `localStorage.setItem('ops-api-base', ${JSON.stringify(base)});` +
+      "sessionStorage.setItem('ops-refresh', JSON.stringify({ t: 'stub', s: 'adm_1' }));" +
+      /* Installed before the document runs, so it cannot miss the one-shot
+         event the shell dispatches when #content is in the document. */
+      "addEventListener('ops:ready', function () { window.__sweepReady = true; });"
+  });
+
+  for (const page of PAGES) {
+    for (const viewport of VIEWPORTS) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
+        width: viewport.width, height: viewport.height, deviceScaleFactor: 1, mobile: false
+      });
+      await navigate(cdp, base + page.url);
+      const where = `${page.key} at ${viewport.width}px in ${theme}`;
+      settles.push(await settle(cdp, networkInFlight, where));
+      themings.push({ pane: page.key, width: viewport.width, asked: theme, ...JSON.parse(await evaluate(cdp, RENDERED_THEME)) });
+      for (const state of STATES) {
+        const applied = await evaluate(cdp, APPLY(state));
+        applications.push({ pane: page.key, theme, state, width: viewport.width, ...applied });
+        settles.push(await settle(cdp, networkInFlight, `${where}, state ${state}`));
+        const res = await cdp.send('Runtime.evaluate', {
+          expression: `JSON.stringify(${PROBE(SCROLL_BY, MIN_SCROLL)})`, returnByValue: true
+        });
+        const got = JSON.parse(res.result.value || 'null');
+        if (!got) throw new Error(`${page.key} returned no probe result`);
+        srPositions.add(got.srPosition);
+        panesSeen.add(page.key);
+        for (const s of got.scrollers) {
+          readings.push({ pane: page.key, theme, state, width: viewport.width, ...s });
+        }
+      }
+    }
+  }
+}
 
 before(async () => {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -744,57 +778,14 @@ before(async () => {
   ], { stdio: 'ignore' });
 
   const port = await devtoolsPort(profile);
-  const tab = await devtools(port, '/json/new?about:blank', 'PUT');
-  cdp = connect(tab.webSocketDebuggerUrl);
-  await cdp.ready;
-  await cdp.send('Page.enable');
-  await cdp.send('Runtime.enable');
-  networkInFlight = trackNetwork(cdp);
-  await cdp.send('Network.enable');
-
-  /* Seeded before the document runs rather than after, because the shell
-     decides both its session and its theme before it paints: set afterwards
-     and every pane answers with the sign-in page instead, which has no tables
-     and would make this sweep pass by having nothing to judge. */
-  await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
-    source:
-      `localStorage.setItem('ops-api-base', ${JSON.stringify(base)});` +
-      "sessionStorage.setItem('ops-refresh', JSON.stringify({ t: 'stub', s: 'adm_1' }));" +
-      /* Installed before the document runs, so it cannot miss the one-shot
-         event the shell dispatches when #content is in the document. */
-      "addEventListener('ops:ready', function () { window.__sweepReady = true; });"
-  });
-
-  for (const page of PAGES) {
-    for (const viewport of VIEWPORTS) {
-      await cdp.send('Emulation.setDeviceMetricsOverride', {
-        width: viewport.width, height: viewport.height, deviceScaleFactor: 1, mobile: false
-      });
-      for (const theme of THEMES) {
-        await navigate(cdp, `${base}/ops/index.html`);
-        await seedTheme(cdp, theme);
-        await navigate(cdp, base + page.url);
-        const where = `${page.key} at ${viewport.width}px in ${theme}`;
-        settles.push(await settle(cdp, where));
-        themings.push({ pane: page.key, width: viewport.width, asked: theme, ...JSON.parse(await evaluate(cdp, RENDERED_THEME)) });
-        for (const state of STATES) {
-          const applied = await evaluate(cdp, APPLY(state));
-          applications.push({ pane: page.key, theme, state, width: viewport.width, ...applied });
-          settles.push(await settle(cdp, `${where}, state ${state}`));
-          const res = await cdp.send('Runtime.evaluate', {
-            expression: `JSON.stringify(${PROBE(SCROLL_BY, MIN_SCROLL)})`, returnByValue: true
-          });
-          const got = JSON.parse(res.result.value || 'null');
-          if (!got) throw new Error(`${page.key} returned no probe result`);
-          srPositions.add(got.srPosition);
-          panesSeen.add(page.key);
-          for (const s of got.scrollers) {
-            readings.push({ pane: page.key, theme, state, width: viewport.width, ...s });
-          }
-        }
-      }
-    }
-  }
+  const version = await devtools(port, '/json/version');
+  const control = connect(version.webSocketDebuggerUrl);
+  connections.push(control);
+  await control.ready;
+  // Keep the full settle window in each theme while overlapping the two waits.
+  const sweeps = await Promise.allSettled(THEMES.map((theme) => sweepTheme(port, control, base, theme)));
+  const failures = sweeps.filter((sweep) => sweep.status === 'rejected');
+  if (failures.length) throw new AggregateError(failures.map((sweep) => sweep.reason), 'Scroll sweep failed');
 
   const withAbs = readings.filter((r) => r.descendants.length);
   const escapes = withAbs.flatMap((r) => r.descendants
@@ -855,7 +846,7 @@ before(async () => {
 });
 
 after(async () => {
-  if (cdp) cdp.close();
+  for (const cdp of connections.reverse()) cdp.close();
   if (browser) browser.kill();
   server.close();
   /* The browser unlinks its own lock files as it exits, so a profile removed

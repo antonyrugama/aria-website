@@ -1230,6 +1230,93 @@
       }
     ],
 
+    wearables: [
+      {
+        id: 'wearables-hero', kind: 'section', title: 'The headline',
+        anchor: { selector: '.hero' },
+        body: 'Which wearable provider, if any, is failing right now. A provider is named when ' +
+          'more than 1 in 100 of its runs failed, and counted as failing from 5 in 100. A run ' +
+          'that never closed counts as failed. One chip per provider says how it is doing in ' +
+          'words. If the run log itself is behind, the headline says how far and the figures that ' +
+          'would over-count are hidden.',
+        live: function (ctx) {
+          var title = ctx.read('.hero-title');
+          return title ? 'Right now it reads: ' + title + '.' : '';
+        },
+        missing: 'The headline is not drawn, either because the page has not loaded or because ' +
+          'the wearable figures could not be read.'
+      },
+      {
+        id: 'wearables-figures', kind: 'metric', title: 'Runs, failures and silent connections',
+        anchor: { selector: '.grid.g4' },
+        metric: {
+          counts: 'Sync runs in the window you pick (24 hours or 7 days), the share of them that ' +
+            'failed or never closed, how many connected athletes have had no successful sync for ' +
+            '2 days or more, and the slowest provider\'s 95th-percentile delay between a ' +
+            'connection\'s last success and now. No athlete is named.',
+          grain: 'The App and Window controls on this page narrow the run counts. Connections are ' +
+            'counted per provider, not per app, so the app control does not change them.',
+          source: 'The wearable sync-run log and the daily freshness snapshots.',
+          healthy: 'Few or no failed runs, and few silent connections beside the number connected.',
+          worrying: 'A failed share above 1 in 100, any rate-limited runs, or a silent count that ' +
+            'keeps climbing.'
+        },
+        missing: 'The figures are not drawn, either because the page has not loaded or because ' +
+          'the wearable figures could not be read.'
+      },
+      {
+        id: 'wearables-ledger', kind: 'section', title: 'Sync-run ledger',
+        anchor: { selector: 'section', title: 'Sync-run ledger' },
+        body: 'Every provider in turn, with its active connections, how many have been silent for ' +
+          '2 days or more, and its slowest delay. Under each, one row per app that sent runs, ' +
+          'with the runs and how they ended. Runs the server started itself belong to no app and ' +
+          'are shown only under All apps.',
+        missing: 'The ledger is not drawn, either because the page has not loaded or because the ' +
+          'wearable figures could not be read.'
+      },
+      {
+        id: 'wearables-freshness', kind: 'section', title: 'Daily freshness',
+        anchor: { selector: 'section', title: 'Daily freshness' },
+        body: 'One column a day for the last 30 days: the share of active connections that synced ' +
+          'within 2 days. A taller column is fresher. A marked column is not a zero bar. The key ' +
+          'under the chart lists the days: no snapshot was stored, no connection was active ' +
+          'that day, or today\'s snapshot is still waiting for the 04:40 UTC job. The App control ' +
+          'does not apply here.',
+        live: function (ctx) {
+          var chart = ctx.el && ctx.el.querySelector('.ws-chart');
+          var label = chart && chart.getAttribute('aria-label');
+          return label ? 'The chart reads: ' + label : '';
+        },
+        missing: 'The chart is not drawn, either because the page has not loaded or because the ' +
+          'wearable figures could not be read.'
+      },
+      {
+        id: 'wearables-skips', kind: 'section', title: 'Top skip reasons',
+        anchor: { selector: 'section', title: 'Top skip reasons' },
+        body: 'Records a run dropped on purpose, with the reason and how often in the last 24 ' +
+          'hours, across all apps. A skipped record is not a failed run.',
+        missing: 'The reasons are not drawn, either because the page has not loaded or because the ' +
+          'wearable figures could not be read.'
+      },
+      {
+        id: 'wearables-causes', kind: 'section', title: 'Why they failed',
+        anchor: { selector: 'section', title: 'Why they failed' },
+        body: 'The newest failed runs grouped by error code, with how many and which providers. ' +
+          'It reads only the newest runs the page was sent, not every failure in the window.',
+        missing: 'The causes are not drawn, either because the page has not loaded or because the ' +
+          'wearable figures could not be read.'
+      },
+      {
+        id: 'wearables-failed', kind: 'section', title: 'Failed runs',
+        anchor: { selector: 'section', title: 'Failed runs' },
+        body: 'The newest failed runs, newest first. Each has a run key an engineer can use to ' +
+          'find its trace. No athlete is named, and any contact detail in an error message is ' +
+          'hidden.',
+        missing: 'The runs are not drawn, either because the page has not loaded or because the ' +
+          'wearable figures could not be read.'
+      }
+    ],
+
     users: [
       {
         id: 'users-find', kind: 'action', title: 'Find one account',

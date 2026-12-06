@@ -93,7 +93,15 @@
    padding to the bar: a scroller lays its own padding out after the last
    child, so kept on the card it leaves a strip under the bar that the text
    scrolls through. The side margins run the bar edge to edge, and the fill is
-   the colour the card's own gradient ends on. */
+   the colour the card's own gradient ends on.
+
+   Edge to edge means over the card's 1px frame too: the frame is an inset
+   shadow on the card (shell-pane-v2.css .modal-card), a shadow paints under
+   its children, and the bar's fill is a child. So the bar redraws the frame
+   along its own left, right and bottom edges, in the card's own colour and
+   with the card's own corner radius (a sticky bar at bottom: 0 sits flush
+   with the padding box, which has no border). The top edge is the hairline
+   that separates the bar from the text. Stadiora/Aria#12927. */
 .tour-card { padding-bottom: 0; }
 .tour-nav {
   position: sticky; bottom: 0;
@@ -101,7 +109,12 @@
   margin: 16px -22px 0;
   padding: 12px 22px 22px;
   background: var(--surface);
-  box-shadow: inset 0 1px 0 var(--line);
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  box-shadow:
+    inset 0 1px 0 var(--line),
+    inset 1px 0 0 var(--line-2),
+    inset -1px 0 0 var(--line-2),
+    inset 0 -1px 0 var(--line-2);
 }
 .tour-nav-gap { margin-left: auto; }
 

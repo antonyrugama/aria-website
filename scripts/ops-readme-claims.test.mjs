@@ -738,6 +738,48 @@ function invokes(workflow, command) {
    added next week reaches all of them at the same moment. */
 const BROWSER_GUARDS = SCRIPTS.filter((s) => /^check-ops-.*\.mjs$/.test(s));
 
+/* Narrow by design: a bare numeric value beside a named constant on the same
+   comment line, or a number immediately before one of the printed counters
+   below. This is not a prose parser: written-out numbers, split lines and
+   other descriptions of a counter are outside its scope. */
+function checkGuardCommentFigures() {
+  const scripts = BROWSER_GUARDS.map((file) => `scripts/${file}`);
+  const workflows = WORKFLOWS.filter((file) => /^ops-.*\.yml$/.test(file))
+    .map((file) => `.github/workflows/${file}`);
+  assert.ok(scripts.length > 0 && workflows.length > 0, 'no ops guard sources or workflows to check');
+  const constants = new Set(scripts.flatMap((file) =>
+    [...read(file).matchAll(/^const ([A-Z][A-Z_\d]*)\s*=\s*(?:-?\d|\[\s*-?\d)/gm)]
+      .map((match) => match[1])));
+  const measured = /\(measured:\s*\d+(?:\.\d+)?\s+of\s+\d+(?:\.\d+)?\)/gi;
+  const bare = /(?<![\w.#$:/-])-?\d+(?:\.\d+)?(?:px|ms|%|x)?(?![\w-]|\.\w)/;
+  const counted = /(?<![\w.#$:/-])\d+(?:[-–]\d+)?\s+(?:text sites|focus indicators|result views|page loads)\b/i;
+  const findings = [];
+  for (const file of [...scripts, ...workflows]) {
+    const source = read(file);
+    // Skip quoted JS tokens, including the browser's embedded JS and HTML.
+    const tokens = file.endsWith('.mjs')
+      ? /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`|(\/\*[\s\S]*?\*\/|\/\/[^\n]*)/g
+      : /"(?:\\.|[^"\\\n])*"|'(?:''|[^'\n])*'|((?:^|[ \t])#[^\n]*)/gm;
+    let line = 1;
+    let previous = 0;
+    for (const match of source.matchAll(tokens)) {
+      line += source.slice(previous, match.index).split('\n').length - 1;
+      previous = match.index;
+      if (!match[1]) continue;
+      for (const [offset, comment] of match[1].split('\n').entries()) {
+        const prose = comment.replace(measured, '').replace(/\$\{[^}]*\}/g, '');
+        const namesConstant = [...prose.matchAll(/\b[A-Z][A-Z_\d]+\b/g)]
+          .some(([word]) => constants.has(word));
+        if (counted.test(prose) || (namesConstant && bare.test(prose))) {
+          findings.push(`${file}:${line + offset}: ${comment.trim()}`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(findings, [],
+    `Read computed figures from the run instead of hard-coding them in comments:\n${findings.join('\n')}`);
+}
+
 /* Every browser guard: the workflow that runs it, and what it renders. */
 DERIVED['browser-guards'] = () => BROWSER_GUARDS
   .map((script) => {
@@ -2079,6 +2121,8 @@ check(CITATION_CHECK, () => {
    a green run says nothing about how much was compared. So the count goes in
    the log, per block, and the run is red if any of it is empty or if a
    README-subject block lost a row. */
+check('ops guard comments do not hard-code run figures', checkGuardCommentFigures);
+
 check(JUDGED_TEST, () => {
   const rows = Object.keys(JUDGED).sort().map((id) => `  ${id}: ${JUDGED[id]}`);
   const total = Object.values(JUDGED).reduce((a, b) => a + b, 0);

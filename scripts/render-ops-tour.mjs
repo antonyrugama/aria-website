@@ -414,7 +414,40 @@ const TOUR_STATE = `(() => {
       && r.top < window.innerHeight && r.left < window.innerWidth;
   }
   const next = box.querySelector('.btn-primary');
+  /* Stadiora/Aria#12927: the pinned button bar runs edge to edge over the
+     card's 1px frame, so it must draw that frame itself. The card's frame is
+     the colour of its first inset shadow layer; the bar must carry 1px insets
+     on its left, right and bottom edges in that colour, sit flush with the
+     card on those three sides, and round its bottom corners as the card does. */
+  let frame = null;
+  const card = box.querySelector('.tour-card');
+  const nav = box.querySelector('.tour-nav');
+  if (card && nav) {
+    const layers = (el) => getComputedStyle(el).boxShadow
+      .split(/,(?![^(]*\\))/).map((l) => l.trim());
+    const colour = (l) => (l.match(/rgba?\\([^)]*\\)/) || [''])[0];
+    const edge = (l) => l.replace(/rgba?\\([^)]*\\)/, '').replace('inset', '').trim().replace(/\\s+/g, ' ');
+    const ring = colour(layers(card).find((l) => /inset/.test(l)) || '');
+    /* Chrome reports a layer as "<colour> <x> <y> <blur> <spread> inset". */
+    const have = (xy) => layers(nav).some((l) => /inset/.test(l) && colour(l) === ring
+      && edge(l) === xy + ' 0px 0px');
+    const c = card.getBoundingClientRect();
+    const n = nav.getBoundingClientRect();
+    const cs = getComputedStyle(card);
+    const ns = getComputedStyle(nav);
+    frame = {
+      ring,
+      left: have('1px 0px'),
+      right: have('-1px 0px'),
+      bottom: have('0px -1px'),
+      flush: Math.abs(n.left - c.left) < 0.5 && Math.abs(n.right - c.right) < 0.5
+        && Math.abs(n.bottom - c.bottom) < 0.5,
+      radius: ns.borderBottomLeftRadius === cs.borderBottomLeftRadius
+        && ns.borderBottomRightRadius === cs.borderBottomRightRadius,
+    };
+  }
   return {
+    frame,
     title: text('.tour-title'),
     kicker: text('.tour-kicker'),
     anchored: !!anchor,
@@ -422,6 +455,19 @@ const TOUR_STATE = `(() => {
     next: next ? next.textContent.trim() : '',
   };
 })()`;
+
+/* The pinned button bar's frame (Stadiora/Aria#12927), read in TOUR_STATE.
+   A bar that stopped drawing the card's frame along its own edges looks like a
+   card whose bottom strip has no outline, which no other check here sees. */
+function assertFrame(state, where) {
+  const f = state && state.frame;
+  if (!f) throw new Error(`${where}: the tour card has no pinned button bar to carry the frame`);
+  const bad = ['left', 'right', 'bottom', 'flush', 'radius'].filter((k) => !f[k]);
+  if (!f.ring || bad.length) {
+    throw new Error(`${where}: the pinned button bar does not redraw the card's 1px frame `
+      + `(ring ${f.ring || 'none'}; missing ${bad.join(', ') || 'ring colour'})`);
+  }
+}
 
 /* One pane, one theme, one width: open the guide from its entry point and
    photograph every step. Returns one record per picture. */
@@ -445,6 +491,7 @@ async function renderPane(tab, origin, pane, theme, size, base) {
     await sleep(PAINT_MS);
     const state = await evaluate(tab, TOUR_STATE);
     if (!state) throw new Error(`the tour dialog closed after ${shots.length} of ${declared} steps`);
+    assertFrame(state, `${pane.key} ${theme} ${size.name} step ${shots.length + 1}`);
     const file = `${base}-${String(shots.length + 1).padStart(2, '0')}.png`;
     await capture(tab, file);
     shots.push({ file, step: state });
@@ -474,6 +521,7 @@ async function renderTourMode(tab, origin, pane, theme, size, file) {
   if (!opened) throw new Error('pressing "Take the tour" opened no tour dialog');
   await sleep(PAINT_MS);
   const state = await evaluate(tab, TOUR_STATE);
+  assertFrame(state, `${pane.key} ${theme} ${size.name} whole-dashboard tour`);
   await capture(tab, file);
   return [{ file, step: state }];
 }
