@@ -854,6 +854,17 @@ set of constraints:
 - **Destructive account actions are absent, not permission-gated.** There is no control for
   deleting an account or wiping its data anywhere on the page. That runs through the account
   deletion workflow, which needs the athlete's own confirmation.
+- **Guardian links are read for owners and operators, and ending one is the only write on the
+  page.** The Guardian links card reads `GET /api/ops/users/<reference>/guardian-links` and lists
+  each link's relationship, organizations, status and dates, 50 at a time, with a Load more
+  control that follows `nextOffset`. A viewer gets a note instead: no read is sent and no control
+  is drawn. Each link that has not ended has an End link button. It asks for one of three reasons
+  (support request, safety, account error), then asks again before it sends
+  `DELETE /api/ops/guardian-links/<relationshipId>` with that reason and nothing else. The
+  endpoint needs fresh authentication, so the session may prompt for the password first. The
+  server answers 204, and the card reads the list again rather than trusting its own copy. A link
+  that is already gone, a paused ending and a changed guardian authority each get their own
+  message, and the confirmation stays open so nothing is lost. This ends a link, not an account.
 
 The shared filter bar round trips through the querystring, so a pane reads a selection rather
 than inventing one. A pane listens on `window` for two events, both dispatched by
@@ -1227,7 +1238,7 @@ pane-spend.js = /api/ops/costs, /api/ops/summary
 pane-status.js = /api/ops/alerts/problems, /api/ops/alerts/rules, /api/ops/jobs, /api/ops/runs
 pane-ugc.js = /api/ops/moderation/reports, /api/ops/moderation/reports/
 pane-usage.js = /api/ops/usage
-pane-users.js = /api/ops/users/, /api/ops/users/lookup
+pane-users.js = /api/ops/guardian-links/, /api/ops/users/, /api/ops/users/lookup
 pane-wearables-v2.js = /api/ops/wearable-sync
 ```
 
@@ -2638,7 +2649,7 @@ Which of these classes any page can still draw is therefore derived rather than 
 .masked = declared in ops.css, pane-users-v2.css; drawn by users.html; painted where drawn
 .reveal-note = declared in ops.css, pane-users-v2.css; drawn by users.html; painted where drawn
 .nav-count = declared in ops.css; drawn by (no page)
-.btn-danger = declared in ops.css, pane-settings-v2.css, shell-pane-v2.css; drawn by jobs-live.html, run-history.html, schools.html, settings.html; painted where drawn
+.btn-danger = declared in ops.css, pane-settings-v2.css, shell-pane-v2.css; drawn by jobs-live.html, run-history.html, schools.html, settings.html, users.html; painted where drawn
 .field-error = declared in ops.css, pane-alerts-v2.css, pane-evaluations-v2.css, pane-review-admin.css, pane-users-v2.css; drawn by evaluations.html, login.html, problems.html, review.html, setup.html, users.html; painted where drawn
 ```
 

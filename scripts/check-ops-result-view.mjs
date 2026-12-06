@@ -222,7 +222,7 @@ import { fileURLToPath } from 'node:url';
 /* The wearable sync reading, which the pane's own suite and the shared stub
    already share: a literal buildWearableSyncPane result, shifted onto today's
    UTC dates so its thirty freshness columns land where the pane draws them. */
-import { WEARABLE_SYNC, SCHOOL_ROWS, SCHOOLS_LIST } from './ops-api-stub.mjs';
+import { WEARABLE_SYNC, SCHOOL_ROWS, SCHOOLS_LIST, GUARDIAN_LINKS } from './ops-api-stub.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REGISTRY = 'ops/assets/pane-registry.js';
@@ -915,6 +915,7 @@ function stub(pathname, body, query) {
   if (pathname.startsWith('/api/ops/audit')) return { data: AUDIT };
   if (pathname.startsWith('/api/ops/integrations')) return { data: INTEGRATIONS };
   if (pathname.startsWith('/api/ops/users/lookup')) return { data: LOOKUP };
+  if (/^\/api\/ops\/users\/[^/]+\/guardian-links$/.test(pathname)) return { data: GUARDIAN_LINKS };
   if (/^\/api\/ops\/users\/[^/]+$/.test(pathname)) {
     return { data: Object.assign({}, DETAIL,
       { reference: decodeURIComponent(pathname.split('/').pop()) }) };

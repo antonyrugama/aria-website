@@ -485,6 +485,15 @@ const USER_REVEAL = {
 
 /* The scenes the users pane can be driven into by scripts/shot-style callers.
    Anything else answers the one account above. */
+const GUARDIAN_LINKS = {
+  links: [
+    { relationshipId: 301, relationship: 'mother', organizations: [{ id: 11, name: 'Northside Athletics' }, { id: 12, name: 'Harbor Swim Club' }], status: 'active', createdAt: ago(40 * DAY), endedAt: null },
+    { relationshipId: 302, relationship: 'legal_guardian', organizations: [{ id: 11, name: 'Northside Athletics' }], status: 'pending', createdAt: ago(3 * DAY), endedAt: null },
+    { relationshipId: 303, relationship: 'father', organizations: [], status: 'ended', createdAt: ago(200 * DAY), endedAt: ago(30 * DAY) }
+  ],
+  nextOffset: null
+};
+
 const USER_SCENES = {
   many: { lookup: USER_LOOKUP_MANY },
   none: { lookup: USER_LOOKUP_NONE },
@@ -1553,6 +1562,9 @@ function stub(pathname, search, options = {}) {
       const field = options.body?.field;
       return { data: { field, value: USER_REVEAL[field] ?? null, expiresAt: ahead(2 * MINUTE), recorded: true } };
     }
+    if (pathname.endsWith('/guardian-links')) {
+      return scene.guardianLinks && scene.guardianLinks.__status ? scene.guardianLinks : { data: scene.guardianLinks || GUARDIAN_LINKS };
+    }
     return { data: scene.detail || USER_DETAIL };
   }
   if (pathname === '/api/ops/schools') return SCHOOLS_LIST;
@@ -1567,5 +1579,5 @@ function stub(pathname, search, options = {}) {
 export {
   NOW, ago, ahead, MINUTE, HOUR, DAY, utcDay,
   ADMIN, SESSION, NARROW_BADGE, RULES, JOBS, SUMMARY, RELEASES, SCHOOL_ROWS, SCHOOLS_LIST, schoolDetail,
-    ADMINS, SESSIONS, SESSION_SETTINGS, AUDIT, USER_LOOKUP, USER_DETAIL, USER_LOOKUP_MANY, USER_LOOKUP_NONE, USER_DETAIL_PARTIAL, USER_REF, INTEGRATIONS, RETENTION, COST_CATEGORIES, COSTS, COSTS_NOT_PUBLISHED, PROBLEM, PROBLEM_CALM, RUNS, RUNS_DAY, RULES_HEALTH, JOBS_HEALTH, RUNS_HEALTH, REVIEW_QUEUE, USAGE, USAGE_WEEK, USAGE_READY, USAGE_WEEK_READY, GROWTH, growthAnswer, RUN_REVEAL, WEARABLE_SYNC, WEARABLE_SYNC_RECORDED, shiftWearableSync, REVIEW_ITEM, PROOF, MODERATION_REPORTS, HOSTILE_MODERATION_TEXT, stub
+    ADMINS, SESSIONS, SESSION_SETTINGS, AUDIT, USER_LOOKUP, USER_DETAIL, GUARDIAN_LINKS, USER_LOOKUP_MANY, USER_LOOKUP_NONE, USER_DETAIL_PARTIAL, USER_REF, INTEGRATIONS, RETENTION, COST_CATEGORIES, COSTS, COSTS_NOT_PUBLISHED, PROBLEM, PROBLEM_CALM, RUNS, RUNS_DAY, RULES_HEALTH, JOBS_HEALTH, RUNS_HEALTH, REVIEW_QUEUE, USAGE, USAGE_WEEK, USAGE_READY, USAGE_WEEK_READY, GROWTH, growthAnswer, RUN_REVEAL, WEARABLE_SYNC, WEARABLE_SYNC_RECORDED, shiftWearableSync, REVIEW_ITEM, PROOF, MODERATION_REPORTS, HOSTILE_MODERATION_TEXT, stub
 };
