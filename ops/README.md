@@ -2807,9 +2807,16 @@ account with at least one guardian link), never a real athlete's account.
    is sent.
 3. **No auth is refused.** `curl -i https://<ops-api-host>/api/ops/users/<reference>/guardian-links`
    with no `Authorization` header answers `401`.
+4. **End works, on the synthetic account only.** Still as an owner, End one active link on the
+   synthetic user: choose a reason, confirm, and enter the password if asked. The network tab
+   shows `DELETE /api/ops/guardian-links/<relationshipId>` answering 204, the card says
+   "Guardian link <id> ended.", and the list read again shows that link as Ended with no End link
+   button. This is the one write in the check, so it needs a synthetic link you can afford to
+   lose; if the account has only one active link, add another first. Never do it on a real
+   athlete's account.
 
 If step 1 shows "Could not load guardian links" with a 404, the API is not live yet: wait, do not
-republish the site. The card only reads, and ending a link is not part of the check.
+republish the site.
 
 ## Working on it locally
 

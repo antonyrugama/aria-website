@@ -1553,6 +1553,7 @@ test('a refresh that fails after an end keeps the ended outcome, makes the row i
   assert.match(allText(noteOf(dom)), /Guardian link 301 ended\./, 'the refresh failure replaced the confirmed end');
   assert.ok(!hasClass(noteOf(dom), 'hidden'));
   assert.ok(!hasClass(noteOf(dom), 'is-bad'), 'the confirmed end was drawn as a failure');
+  assert.ok(!hasClass(readLineOf(dom), 'hidden'), 'the refresh problem is in the page but hidden');
   assert.match(allText(readLineOf(dom)), /Could not refresh the list\./);
   assert.match(allText(linkRow(dom, 301)), /Ended/, 'the ended link still reads Active');
   assert.equal(button(linkRow(dom, 301), 'End link'), undefined, 'the stale row is still actionable');
@@ -1577,6 +1578,8 @@ test('a 404 outcome survives a failed follow-up read, and the stale row offers n
   });
   await confirmEnd(dom, 301);
   assert.match(allText(noteOf(dom)), /Guardian link 301 is no longer available or has already ended\./);
+  assert.ok(!hasClass(noteOf(dom), 'hidden'));
+  assert.ok(!hasClass(readLineOf(dom), 'hidden'), 'the refresh problem is in the page but hidden');
   assert.match(allText(readLineOf(dom)), /Could not refresh the list\./);
   assert.equal(button(linkRow(dom, 301), 'End link'), undefined, 'a link the server called unavailable still offers End');
   assert.ok(button(readLineOf(dom), 'Try again'));
@@ -1628,6 +1631,59 @@ test('a Load more that is still out when a refresh lands is dropped, and Load mo
   await flush();
   assert.equal(linkRows(dom).length, 3, 'a page requested before the refresh was appended after it');
   assert.equal(button(guardianCard(dom), 'Load more').getAttribute('disabled'), null);
+});
+
+test('focus moves to the notice at once after a 204 and after a 404, not when the refresh ends', async () => {
+  let release;
+  const dom = await openAccount({
+    end: { data: null },
+    guardianLinks: {
+      respond: (call, calls) => {
+        if (calls.filter((c) => /guardian-links$/.test(c.endpoint)).length === 2) {
+          return { promise: new Promise((resolve) => { release = () => resolve({ data: linksFixture() }); }) };
+        }
+        return { data: linksFixture() };
+      },
+    },
+  });
+  await confirmEnd(dom, 301);
+  assert.equal(dom.doc.activeElement, noteOf(dom), 'focus was lost while the refresh was out');
+  release();
+  await flush();
+
+  const dom404 = await openAccount({ end: { error: apiError(404, 'ops_guardian_link_unavailable') } });
+  await confirmEnd(dom404, 301);
+  assert.equal(dom404.doc.activeElement, noteOf(dom404), 'focus was lost with the confirm button');
+});
+
+test('a refresh for one link that lands while another link\u2019s end is out keeps that link\u2019s refusal on the page', async () => {
+  let releaseRefresh;
+  let refuse;
+  const dom = await openAccount({
+    end: {
+      respond: (call) => (/\/301$/.test(call.endpoint)
+        ? { data: null }
+        : { promise: new Promise((resolve, reject) => { refuse = () => reject(apiError(503, 'ops_unreachable')); }) }),
+    },
+    guardianLinks: {
+      respond: (call, calls) => {
+        const n = calls.filter((c) => /guardian-links$/.test(c.endpoint)).length;
+        if (n === 1) return { data: linksFixture(twoActive) };
+        return { promise: new Promise((resolve) => { releaseRefresh = () => resolve({ data: linksFixture((f) => { twoActive(f); Object.assign(f.links[0], { status: 'ended', endedAt: '2026-09-20T05:00:00.000Z' }); }) }); }) };
+      },
+    },
+  });
+  await confirmEnd(dom, 301);
+  await confirmEnd(dom, 302);
+  releaseRefresh();
+  await flush();
+  refuse();
+  await flush();
+  const row = linkRow(dom, 302);
+  assert.ok(row, 'the second link left the list');
+  assert.match(allText(row), /Could not|reach|try again/i, 'the refusal was written to a control the refresh had replaced');
+  assert.ok(button(row, 'Confirm end link'), 'the recovery control is gone');
+  assert.equal(button(row, 'Confirm end link').getAttribute('disabled'), null);
 });
 
 test('a date outside the current year shows its year; one inside it does not', async () => {

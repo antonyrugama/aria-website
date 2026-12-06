@@ -1493,6 +1493,10 @@
        is still current answers, so a failed or stale refresh cannot bring back
        an Active status or an End button. */
     var settled = {};
+    /* End controls whose DELETE is still out, by link id. A refresh that lands
+       meanwhile repaints the rows but keeps these nodes, so a refusal still has
+       somewhere visible to land. */
+    var ending = {};
     /* Every read takes a number; only the latest may paint. */
     var readSeq = 0;
     var readState = null;
@@ -1640,21 +1644,23 @@
         confirmBtn.setAttribute('disabled', 'disabled');
         back.setAttribute('disabled', 'disabled');
         clear(endProblem);
+        ending[id] = wrap;
 
         session.call('/api/ops/guardian-links/' + encodeURIComponent(String(id)), {
           method: 'DELETE',
           body: { reason: chosen }
         }).then(function () {
+          delete ending[id];
           if (!live()) return;
           var said = 'Guardian link ' + id + ' ended.';
           settled[id] = 'ended';
           setNotice(said, false);
           shell.announce(said);
           paint(false);
-          return load('refresh').then(function () {
-            if (live()) notice.focus();
-          });
+          notice.focus();
+          return load('refresh');
         }).catch(function (err) {
+          delete ending[id];
           if (!live()) return;
           confirmBtn.removeAttribute('disabled');
           back.removeAttribute('disabled');
@@ -1665,6 +1671,7 @@
             settled[id] = 'gone';
             setNotice('Guardian link ' + id + ' is no longer available or has already ended.', true);
             paint(false);
+            notice.focus();
             load('refresh');
             return;
           }
@@ -1695,7 +1702,7 @@
       /* The server ends only a link that is active: a pending one was never
          accepted, so its End is always refused and the list would read the same
          again. Unknown statuses are not guessed at either. */
-      if (link.status === 'active' && !known) li.appendChild(endControl(link));
+      if (link.status === 'active' && !known) li.appendChild(ending[link.relationshipId] || endControl(link));
       else if (known === 'gone') {
         li.appendChild(h('p', { className: 'u-dim', text: 'No longer available to end.' }));
       }
