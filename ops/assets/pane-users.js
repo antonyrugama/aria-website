@@ -122,6 +122,28 @@
                    reveal: this file applies REVEAL_CEILING_MS instead and
                    says on screen that it did.
 
+     GET /api/ops/users/{reference}/guardian-links?limit=&offset=
+       -> { data: { links[], nextOffset } }
+
+       Owner and operator only, so the read is never sent at any other role.
+       links[]     { relationshipId, relationship, organizations[{ id, name }],
+                     status, createdAt, endedAt }
+         relationship  mother, father, legal_guardian or other
+         status        pending (never accepted), active (open, with an
+                       acceptance) or ended. Active is a fact about the link and
+                       never a statement about access in one organization.
+       nextOffset  a number while another page exists, else null.
+       The route returns lifecycle only: nobody on the other side of a link,
+       no child health data and no approval evidence, so none is drawn.
+
+     DELETE /api/ops/guardian-links/{relationshipId}
+       { reason: 'support_request' | 'safety' | 'account_error' }
+       -> 204, no body. Fresh sign-in is required: session.call raises the
+       password prompt for ops_reauth_required and retries, and a prompt the
+       operator dismisses comes back here as the same code. The id is the
+       link's own, never the account reference. 400 reason, 403 role or
+       authority, 404 unavailable or already ended, 503 ending paused.
+
    The identifier is sent in a body rather than a querystring on purpose: it is
    the one value in this dashboard most likely to be somebody's email address,
    and a querystring is the part of a request that ends up in access logs,
@@ -230,6 +252,23 @@
     past_due: 'warn', payment_failed: 'warn', grace_period: 'warn', billing_retry: 'warn',
     canceled: 'bad', cancelled: 'bad', expired: 'bad', refunded: 'bad'
   };
+
+  var LINK_RELATIONSHIPS = {
+    mother: 'Mother', father: 'Father', legal_guardian: 'Legal guardian', other: 'Other'
+  };
+  var LINK_STATUS = {
+    pending: { tone: 'warn', label: 'Pending' },
+    active: { tone: 'ok', label: 'Active' },
+    ended: { tone: '', label: 'Ended' }
+  };
+  /* The three the server accepts, in the words an operator says them in. */
+  var END_REASONS = [
+    { v: 'support_request', l: 'Support request' },
+    { v: 'safety', l: 'Safety' },
+    { v: 'account_error', l: 'Account error' }
+  ];
+  var LINK_PAGE = 50;
+  var LINK_PAGE_MAX = 200;
 
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -703,6 +742,7 @@
     pending.splice(0, pending.length).forEach(function (token) { token.cancelled = true; });
     revealed.slice().forEach(function (entry) { entry.hide(); });
     revealed = [];
+    linksSeq += 1;
   }
 
   function dropPending(token) {
@@ -1339,6 +1379,432 @@
     return box;
   }
 
+  /* ------------------------------------------------------ guardian links */
+
+  /* Whose institutional guardian links touch this account, and the one write
+     on the card: ending one. Lifecycle only. The route names nobody on the
+     other side and carries no child health data, so there is nothing here to
+     draw beyond a relationship, its organizations, a status and two dates.
+
+     Owner and operator only. A role the route refuses is never sent the read,
+     and is told in a line why the card is empty; the End control is not drawn
+     for it at all, because a control that can never succeed is the same lie
+     the reveal rule 4 refuses to tell.
+
+     Ending is two steps on purpose: a reason chosen from the three the server
+     accepts, then a sentence saying what is about to happen. The call carries
+     the link's own id and the reason and nothing else. */
+
+  /* Bumped whenever an account is opened, so a read or an end that lands after
+     the operator has moved on paints nothing and announces nothing. */
+  var linksSeq = 0;
+
+  function canEndLinks() { return session.hasRole(['owner', 'operator']); }
+
+  function linkReadMessage(err) {
+    var code = err && err.code;
+    if (code === 'ops_users_account_not_found') return 'This account was not found.';
+    if (code === 'ops_guardian_links_request_invalid') return 'The API did not accept this request.';
+    return shell.failureMessage(err);
+  }
+
+  function linkEndMessage(err) {
+    switch (err && err.code) {
+      case 'ops_reauth_required':
+        return 'Confirm your password to end a guardian link. Nothing was changed.';
+      case 'ops_guardian_link_request_invalid':
+        return 'The API did not accept that reason. Choose one and try again.';
+      case 'ops_role_insufficient':
+        return 'Ending a guardian link is an owner or operator action.';
+      case 'ops_guardian_authority_changed':
+        return 'Your access changed while this was open. Reload the page and try again.';
+      case 'ops_guardian_link_unavailable':
+        return 'This link is no longer available or has already ended.';
+      case 'ops_guardian_link_ending_paused':
+        return 'Ending guardian links is paused. Nothing was changed. Try again later.';
+      default:
+        return shell.failureMessage(err);
+    }
+  }
+
+  function relationshipLabel(value) {
+    if (Object.prototype.hasOwnProperty.call(LINK_RELATIONSHIPS, value)) return LINK_RELATIONSHIPS[value];
+    return value ? words(value) : 'Relationship not reported';
+  }
+
+  function linkStatusWord(value) {
+    if (Object.prototype.hasOwnProperty.call(LINK_STATUS, value)) {
+      return dotWord(LINK_STATUS[value].tone, LINK_STATUS[value].label);
+    }
+    return value ? dotWord('', words(value)) : h('span', { className: 'u-dim', text: 'Status not reported' });
+  }
+
+  /* A history list spans years, so a date outside the current one carries its
+     year: "Sep 1, 2025, 16:45 UTC". */
+  function linkDate(iso) {
+    var text = stamp(iso);
+    if (text) {
+      var year = new Date(parseTime(iso)).getUTCFullYear();
+      if (year !== new Date().getUTCFullYear()) {
+        text = text.replace(/^([A-Za-z]+ \d+),/, '$1, ' + year + ',');
+      }
+    }
+    return h('span', { className: text ? '' : 'u-dim', text: text ? text + ' UTC' : 'Not reported' });
+  }
+
+  function organizationsValue(list) {
+    var names = (Array.isArray(list) ? list : []).map(function (o) {
+      return o && typeof o.name === 'string' ? o.name : '';
+    }).filter(Boolean);
+    return h('span', { className: names.length ? '' : 'u-dim', text: names.length ? names.join(', ') : 'None recorded' });
+  }
+
+  function guardianLinksCard(reference) {
+    var mine = ++linksSeq;
+    var box = shell.card();
+    box.appendChild(shell.cardHead('Guardian links', null, [h('span', { className: 'u-win', text: 'UTC' })]));
+    var body = h('div', { className: 'card-body u-glinks' });
+    box.appendChild(body);
+
+    if (!canEndLinks()) {
+      body.appendChild(h('p', { className: 'u-empty', text: 'Guardian links are visible to owners and operators.' }));
+      return box;
+    }
+
+    var notice = h('p', { className: 'u-gnote hidden', tabindex: '-1' });
+    /* A failed read is told apart from the outcome of a write: the notice above
+       keeps what the operator did, this line says only that the list could not
+       be read again, and offers the read, never the write. */
+    var readText = h('span', { role: 'status' });
+    var readRetry = h('button', { className: 'btn btn-sm', type: 'button', text: 'Try again' });
+    var readLine = h('div', { className: 'u-gread hidden' }, [readText, readRetry]);
+    var region = h('div');
+    var moreBtn = h('button', { className: 'btn btn-sm hidden', type: 'button', text: 'Load more' });
+    body.appendChild(notice);
+    body.appendChild(readLine);
+    body.appendChild(region);
+    body.appendChild(h('div', { className: 'u-acts' }, [moreBtn]));
+
+    var links = [];
+    var nextOffset = null;
+    var list = null;
+    /* What this card has learned about a link that the list on screen may not
+       yet say: 'ended' after a 204, 'gone' after a 404. Kept until a read that
+       is still current answers, so a failed or stale refresh cannot bring back
+       an Active status or an End button. */
+    var settled = {};
+    /* End controls whose DELETE is still out, by link id. A refresh that lands
+       meanwhile repaints the rows but keeps these nodes, so a refusal still has
+       somewhere visible to land. */
+    var ending = {};
+    /* Every read takes a number; only the latest may paint. */
+    var readSeq = 0;
+    var readState = null;
+    var retryRead = null;
+
+    function live() { return mine === linksSeq; }
+
+    function setNotice(text, bad) {
+      notice.textContent = text;
+      notice.setAttribute('role', bad ? 'alert' : 'status');
+      notice.className = 'u-gnote' + (bad ? ' is-bad' : '');
+    }
+
+    function clearNotice() {
+      notice.textContent = '';
+      notice.className = 'u-gnote hidden';
+    }
+
+    function showReadProblem(text, mode) {
+      readText.textContent = text;
+      retryRead = function () { load(mode); };
+      readLine.className = 'u-gread';
+    }
+
+    function clearReadProblem() {
+      retryRead = null;
+      readText.textContent = '';
+      readLine.className = 'u-gread hidden';
+    }
+
+    readRetry.addEventListener('click', function () {
+      if (retryRead) retryRead();
+    });
+
+    function loadingBlock() {
+      return h('div', {}, [
+        h('p', { className: 'sr', role: 'status', text: 'Loading guardian links' }),
+        h('div', { className: 'skel skel-row', 'aria-hidden': 'true' }),
+        h('div', { className: 'skel skel-row', 'aria-hidden': 'true' })
+      ]);
+    }
+
+    function errorBlock(err) {
+      var again = h('button', { className: 'btn btn-sm', type: 'button', text: 'Try again' });
+      again.addEventListener('click', function () { load('first'); });
+      return h('div', { className: 'u-gerr' }, [
+        h('p', { className: 'u-empty', role: 'alert', text: 'Could not load guardian links. ' + linkReadMessage(err) }),
+        h('div', { className: 'u-acts' }, [again])
+      ]);
+    }
+
+    function endControl(link) {
+      var id = link.relationshipId;
+      var wrap = h('div', { className: 'u-gend' });
+      var openBtn = h('button', { className: 'btn btn-sm', type: 'button', text: 'End link' });
+      openBtn.setAttribute('aria-label', 'End guardian link ' + id);
+      var panel = h('div', { className: 'u-gend-panel hidden' });
+
+      var select = h('select', { id: 'end-reason-' + id });
+      select.appendChild(h('option', { value: '', text: 'Choose a reason' }));
+      END_REASONS.forEach(function (r) { select.appendChild(h('option', { value: r.v, text: r.l })); });
+      var review = h('button', { className: 'btn btn-sm btn-primary', type: 'submit', text: 'Review', disabled: 'disabled' });
+      var cancel = h('button', { className: 'btn btn-sm', type: 'button', text: 'Cancel' });
+      var pickProblem = h('span', { className: 'reveal-problem', role: 'alert' });
+      var pick = h('form', { className: 'u-gend-step' }, [
+        h('label', { className: 'u-narrow-field', for: 'end-reason-' + id }, [
+          h('span', { className: 'u-label', text: 'Reason for ending link ' + id }),
+          h('span', { className: 'sel' }, [select, icon('chev')])
+        ]),
+        h('div', { className: 'u-acts' }, [review, cancel, pickProblem])
+      ]);
+
+      var sure = h('p', { className: 'u-gend-text', tabindex: '-1' });
+      var confirmBtn = h('button', { className: 'btn btn-sm btn-danger', type: 'button', text: 'Confirm end link' });
+      var back = h('button', { className: 'btn btn-sm', type: 'button', text: 'Back' });
+      var endProblem = h('span', { className: 'reveal-problem', role: 'alert' });
+      var confirm = h('div', { className: 'u-gend-step hidden' }, [
+        sure,
+        h('div', { className: 'u-acts' }, [confirmBtn, back, endProblem])
+      ]);
+
+      panel.appendChild(pick);
+      panel.appendChild(confirm);
+      wrap.appendChild(openBtn);
+      wrap.appendChild(panel);
+
+      var chosen = '';
+
+      function reset(restoreFocus) {
+        panel.classList.add('hidden');
+        confirm.classList.add('hidden');
+        pick.classList.remove('hidden');
+        select.value = '';
+        review.setAttribute('disabled', 'disabled');
+        clear(pickProblem);
+        clear(endProblem);
+        select.removeAttribute('aria-invalid');
+        chosen = '';
+        openBtn.classList.remove('hidden');
+        if (restoreFocus) openBtn.focus();
+      }
+
+      openBtn.addEventListener('click', function () {
+        panel.classList.remove('hidden');
+        openBtn.classList.add('hidden');
+        select.focus();
+      });
+      cancel.addEventListener('click', function () { reset(true); });
+
+      select.addEventListener('change', function () {
+        clear(pickProblem);
+        select.removeAttribute('aria-invalid');
+        if (select.value) review.removeAttribute('disabled');
+        else review.setAttribute('disabled', 'disabled');
+      });
+
+      pick.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var option = END_REASONS.filter(function (r) { return r.v === select.value; })[0];
+        if (!option) {
+          pickProblem.textContent = 'Choose a reason.';
+          select.setAttribute('aria-invalid', 'true');
+          select.focus();
+          return;
+        }
+        chosen = option.v;
+        sure.textContent = 'End this ' + relationshipLabel(link.relationship).toLowerCase() +
+          ' link? The guardian\u2019s access ends immediately, and approvals already given stay as policy requires. ' +
+          'It is recorded with your name and the reason (' + option.l.toLowerCase() + '). ' +
+          'You may be asked to confirm your password.';
+        pick.classList.add('hidden');
+        confirm.classList.remove('hidden');
+        clear(endProblem);
+        sure.focus();
+      });
+
+      back.addEventListener('click', function () {
+        confirm.classList.add('hidden');
+        pick.classList.remove('hidden');
+        select.focus();
+      });
+
+      confirmBtn.addEventListener('click', function () {
+        if (!chosen) return;
+        confirmBtn.setAttribute('disabled', 'disabled');
+        back.setAttribute('disabled', 'disabled');
+        clear(endProblem);
+        ending[id] = wrap;
+
+        session.call('/api/ops/guardian-links/' + encodeURIComponent(String(id)), {
+          method: 'DELETE',
+          body: { reason: chosen }
+        }).then(function () {
+          delete ending[id];
+          if (!live()) return;
+          var said = 'Guardian link ' + id + ' ended.';
+          settled[id] = 'ended';
+          setNotice(said, false);
+          shell.announce(said);
+          paint(false);
+          notice.focus();
+          return load('refresh');
+        }).catch(function (err) {
+          delete ending[id];
+          if (!live()) return;
+          confirmBtn.removeAttribute('disabled');
+          back.removeAttribute('disabled');
+          endProblem.textContent = linkEndMessage(err);
+          if (err && err.code === 'ops_guardian_link_unavailable') {
+            /* Somebody else got there first, or it never was open. The list is
+               stale either way, so it is read again. */
+            settled[id] = 'gone';
+            setNotice('Guardian link ' + id + ' is no longer available or has already ended.', true);
+            paint(false);
+            notice.focus();
+            load('refresh');
+            return;
+          }
+          confirmBtn.focus();
+        });
+      });
+
+      return wrap;
+    }
+
+    function linkRow(link) {
+      var known = settled[link.relationshipId];
+      if (known === 'ended') link = Object.assign({}, link, { status: 'ended' });
+      var rows = h('dl', { className: 'u-rows' }, [
+        dataRow('Organizations', organizationsValue(link.organizations)),
+        dataRow('Created', linkDate(link.createdAt))
+      ]);
+      if (link.endedAt) rows.appendChild(dataRow('Ended', linkDate(link.endedAt)));
+
+      var li = h('li', { className: 'u-glink' }, [
+        h('div', { className: 'u-glink-top' }, [
+          h('span', { className: 'u-strong', text: relationshipLabel(link.relationship) }),
+          linkStatusWord(link.status),
+          code('Link ' + link.relationshipId)
+        ]),
+        rows
+      ]);
+      /* The server ends only a link that is active: a pending one was never
+         accepted, so its End is always refused and the list would read the same
+         again. Unknown statuses are not guessed at either. */
+      if (link.status === 'active' && !known) li.appendChild(ending[link.relationshipId] || endControl(link));
+      else if (known === 'gone') {
+        li.appendChild(h('p', { className: 'u-dim', text: 'No longer available to end.' }));
+      }
+      return li;
+    }
+
+    function usable(link) {
+      return link && typeof link === 'object' && typeof link.relationshipId === 'number';
+    }
+
+    function paint(fresh) {
+      clear(region);
+      if (!links.length) {
+        region.appendChild(h('p', { className: 'u-empty', text: 'No guardian links' }));
+        list = null;
+      } else {
+        list = h('ul', { className: 'u-glist' });
+        links.forEach(function (l) { list.appendChild(linkRow(l)); });
+        region.appendChild(list);
+      }
+      if (fresh) shell.announce(links.length === 1 ? '1 guardian link' : links.length + ' guardian links');
+    }
+
+    function setMore() {
+      var busy = readState && readState.mode === 'refresh' && !readState.done;
+      if (busy) moreBtn.setAttribute('disabled', 'disabled');
+      else moreBtn.removeAttribute('disabled');
+      if (nextOffset === null) moreBtn.classList.add('hidden');
+      else moreBtn.classList.remove('hidden');
+    }
+
+    /* first   the initial read: skeleton, then the list or an error card
+       more    the next page, appended under what is already open
+       refresh the list again after an end, as many rows as are already loaded,
+               with the old list left in place until the new one arrives
+
+       A read that is no longer the latest is dropped whole, so an older answer
+       cannot overwrite a newer one, whichever order they come back in. */
+    function load(mode) {
+      var offset = mode === 'more' && nextOffset !== null ? nextOffset : 0;
+      var limit = mode === 'refresh' ? Math.min(LINK_PAGE_MAX, Math.max(LINK_PAGE, links.length)) : LINK_PAGE;
+      var state = { id: ++readSeq, mode: mode, done: false };
+      readState = state;
+      function current() { return live() && readState === state; }
+      clearReadProblem();
+      if (mode === 'first') {
+        clear(region);
+        region.appendChild(loadingBlock());
+        moreBtn.classList.add('hidden');
+      }
+      if (mode === 'more' || mode === 'refresh') moreBtn.setAttribute('disabled', 'disabled');
+
+      return session.call('/api/ops/users/' + encodeURIComponent(reference) + '/guardian-links', {
+        query: { limit: limit, offset: offset }
+      }).then(function (payload) {
+        if (!current()) return;
+        var data = payload && payload.data;
+        if (!data || !Array.isArray(data.links)) {
+          var bad = new Error('unreadable');
+          bad.code = 'ops_bad_response';
+          throw bad;
+        }
+        var page = data.links.filter(usable);
+        var next = typeof data.nextOffset === 'number' && isFinite(data.nextOffset) && data.nextOffset > offset
+          ? data.nextOffset : null;
+        state.done = true;
+        if (mode === 'more') {
+          links = links.concat(page);
+          if (!list) paint(false);
+          else page.forEach(function (l) { list.appendChild(linkRow(l)); });
+          shell.announce(plural(page.length, 'more guardian link'));
+        } else {
+          links = page;
+          settled = {};
+          paint(mode === 'first');
+        }
+        nextOffset = next;
+        setMore();
+      }).catch(function (err) {
+        if (!current()) return;
+        state.done = true;
+        if (mode === 'first') {
+          clear(region);
+          region.appendChild(errorBlock(err));
+        } else {
+          showReadProblem((mode === 'more' ? 'Could not load more guardian links. ' : 'Could not refresh the list. ') +
+            linkReadMessage(err), mode);
+          setMore();
+        }
+      });
+    }
+
+    moreBtn.addEventListener('click', function () {
+      if (readState && !readState.done) return;
+      clearNotice();
+      load('more');
+    });
+
+    load('first');
+    return box;
+  }
+
   /* ------------------------------------------------------------- states */
 
   function stateCard(iconName, title, lines) {
@@ -1560,6 +2026,7 @@
       col.appendChild(resultHead(detail));
       col.appendChild(h('div', { className: 'grid g2' }, [accountCard(detail), billingCard(detail)]));
       col.appendChild(h('div', { className: 'grid g2' }, [devicesCard(detail), activityCard(detail)]));
+      col.appendChild(guardianLinksCard(detail.reference));
       col.appendChild(accessCard(detail));
 
       settle(lastResult && lastResult.recorded && detail.recorded);

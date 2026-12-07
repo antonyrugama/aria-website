@@ -136,6 +136,11 @@
 
         if (!res.ok) throw toError(res.status, payload);
 
+        /* A 204 is a success with nothing to say, which is how a delete
+           answers. It is not an unreadable body, so it resolves as an
+           envelope with no data rather than reaching the check below. */
+        if (res.status === 204) return { data: null };
+
         if (payload === null) {
           throw new OpsApiError(res.status, 'ops_bad_response',
             'The operations API answered with something this page could not read.');

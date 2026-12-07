@@ -854,6 +854,22 @@ set of constraints:
 - **Destructive account actions are absent, not permission-gated.** There is no control for
   deleting an account or wiping its data anywhere on the page. That runs through the account
   deletion workflow, which needs the athlete's own confirmation.
+- **Guardian links are read for owners and operators, and ending one is the only write on the
+  page.** The Guardian links card reads `GET /api/ops/users/<reference>/guardian-links` and lists
+  each link's relationship, organizations, status and dates, 50 at a time, with a Load more
+  control that follows `nextOffset`. A viewer gets a note instead: no read is sent and no control
+  is drawn. Only an active link has an End link button: a pending link was never accepted, so the
+  server always refuses to end it, and an ended one has nothing to end. The button asks for one of
+  three reasons (support request, safety, account error), then asks again before it sends
+  `DELETE /api/ops/guardian-links/<relationshipId>` with that reason and nothing else. The
+  endpoint needs fresh authentication, so the session may prompt for the password first. The
+  server answers 204, and the card reads the list again rather than trusting its own copy. If that
+  read fails, the card keeps saying the link ended, draws the row as ended, and offers a Try again
+  that repeats the read and never the write. Only the latest read may paint, so an older answer
+  that arrives late cannot bring an ended link back to Active. A link that is already gone, a
+  paused ending and a changed guardian authority each get their own message, and the confirmation
+  stays open so nothing is lost. Dates outside the current year show their year. This ends a
+  link, not an account.
 
 The shared filter bar round trips through the querystring, so a pane reads a selection rather
 than inventing one. A pane listens on `window` for two events, both dispatched by
@@ -1227,7 +1243,7 @@ pane-spend.js = /api/ops/costs, /api/ops/summary
 pane-status.js = /api/ops/alerts/problems, /api/ops/alerts/rules, /api/ops/jobs, /api/ops/runs
 pane-ugc.js = /api/ops/moderation/reports, /api/ops/moderation/reports/
 pane-usage.js = /api/ops/usage
-pane-users.js = /api/ops/users/, /api/ops/users/lookup
+pane-users.js = /api/ops/guardian-links/, /api/ops/users/, /api/ops/users/lookup
 pane-wearables-v2.js = /api/ops/wearable-sync
 ```
 
@@ -2638,7 +2654,7 @@ Which of these classes any page can still draw is therefore derived rather than 
 .masked = declared in ops.css, pane-users-v2.css; drawn by users.html; painted where drawn
 .reveal-note = declared in ops.css, pane-users-v2.css; drawn by users.html; painted where drawn
 .nav-count = declared in ops.css; drawn by (no page)
-.btn-danger = declared in ops.css, pane-settings-v2.css, shell-pane-v2.css; drawn by jobs-live.html, run-history.html, schools.html, settings.html; painted where drawn
+.btn-danger = declared in ops.css, pane-settings-v2.css, shell-pane-v2.css; drawn by jobs-live.html, run-history.html, schools.html, settings.html, users.html; painted where drawn
 .field-error = declared in ops.css, pane-alerts-v2.css, pane-evaluations-v2.css, pane-review-admin.css, pane-users-v2.css; drawn by evaluations.html, login.html, problems.html, review.html, setup.html, users.html; painted where drawn
 ```
 
@@ -2775,6 +2791,32 @@ and `.badge-info` the next at 5.457. Every other pairing was 5.657 or better.
 
 What measures contrast now is `scripts/check-ops-contrast.mjs`, on the rendered page rather than
 from the tokens; the section after next is about what it can and cannot see.
+
+## After a deploy: guardian links smoke check
+
+Run this once, after the Aria API serving the guardian-link routes (Stadiora/Aria#20038) is live
+and the site with the Guardian links card is published. Use a synthetic user (a designated test
+account with at least one guardian link), never a real athlete's account.
+
+1. **Owner sees the list.** Sign in to `/ops/` as an owner, look up the synthetic user, and open
+   it. The Guardian links card lists the links with relationship, organizations, status and dates.
+   The network tab shows `GET /api/ops/users/<reference>/guardian-links?limit=50&offset=0`
+   answering 200. A pending link has no End link button; an active one does.
+2. **Viewer sees no End.** Sign in as an Ops viewer and open the same user. The card says it is
+   visible to owners and operators, no End link button is drawn, and no `guardian-links` request
+   is sent.
+3. **No auth is refused.** `curl -i https://<ops-api-host>/api/ops/users/<reference>/guardian-links`
+   with no `Authorization` header answers `401`.
+4. **End works, on the synthetic account only.** Still as an owner, End one active link on the
+   synthetic user: choose a reason, confirm, and enter the password if asked. The network tab
+   shows `DELETE /api/ops/guardian-links/<relationshipId>` answering 204, the card says
+   "Guardian link <id> ended.", and the list read again shows that link as Ended with no End link
+   button. This is the one write in the check, so it needs a synthetic link you can afford to
+   lose; if the account has only one active link, add another first. Never do it on a real
+   athlete's account.
+
+If step 1 shows "Could not load guardian links" with a 404, the API is not live yet: wait, do not
+republish the site.
 
 ## Working on it locally
 
