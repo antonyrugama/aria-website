@@ -210,10 +210,17 @@ test('A viewer sees every group and no control that decides one; an operator dec
   const operator = await boot({ role: 'operator' });
   assert.ok(buttonLabelled(operator.content, 'Approve ' + COSTA), 'an operator was not offered Approve');
 
+  const noAgreements = (endpoint) => (endpoint === '/api/ops/commissions/agreements' ? { agreements: [], mode: 'pilot', pilot: null } : undefined);
+  const ownerEmpty = await boot({ role: 'owner', search: '?view=agreements', answer: noAgreements });
+  assert.ok(buttonNamed(ownerEmpty.content, 'New agreement'), 'the Owner was not offered New agreement');
+  const operatorEmpty = await boot({ role: 'operator', search: '?view=agreements', answer: noAgreements });
+  assert.equal(buttonNamed(operatorEmpty.content, 'New agreement'), undefined, 'an operator was offered New agreement');
+
+  // Typing into a read-only field must still never put Publish in front of an operator.
   const agreement = await boot({ role: 'operator', search: '?view=agreements&agreement=311' });
+  typeRate(agreement, '18');
   assert.equal(findAll(agreement.content, (n) => /^Publish v/.test(allText(n))).length, 0, 'an operator was offered Publish');
-  const list = await boot({ role: 'operator', search: '?view=agreements' });
-  assert.equal(buttonNamed(list.content, 'New agreement'), undefined, 'an operator was offered New agreement');
+  assert.match(allText(agreement.content), /Read-only\. Only the Owner publishes a version\./);
 });
 
 /* ---------------------------------------------------------------- money */
