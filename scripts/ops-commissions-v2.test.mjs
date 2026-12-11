@@ -1,0 +1,312 @@
+/* Unit tests for ops/assets/pane-commissions.js, the Coach commissions pane.
+
+   What a screenshot cannot show, and a headless-Chrome overflow check cannot
+   see, is what the pane SENDS and what it refuses to claim:
+
+     - a decision names each accrual and the version the operator was looking
+       at, goes out as one request, and is never drawn before the server
+       answers;
+     - a reject needs a reason and a note of at least 20 characters before
+       anything is sent;
+     - a refused or conflicting decision says nothing was changed and does not
+       send again;
+     - only the owner is offered publish, and only an owner or operator is
+       offered a decision;
+     - the draft-terms read paints the LAST answer asked for, not the last one
+       to arrive;
+     - amounts in two currencies are never added together;
+     - a coach's email is not masked on the audit trail.
+
+   Each test has a published mutation in the pull request: the exact line
+   changed, and the assertion that fails.
+
+   NOT covered: layout, overflow, focus order and what a screen reader says.
+   Nothing here measures or announces anything; the headless-Chrome checks and
+   a person do. */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import vm from 'node:vm';
+
+import { makeDom, allText, findAll } from './ops-dom-harness.mjs';
+import {
+  AUDIT, COSTA_ACCRUALS, PERIOD, PERIOD_VIEW, PREVIEW, REVERSALS, commissionsStub,
+} from './ops-commissions-fixture.mjs';
+
+const OPS = new URL('../ops/', import.meta.url);
+const read = (rel) => readFileSync(new URL(rel, OPS), 'utf8');
+
+const REGISTRY_SRC = read('assets/pane-registry.js');
+const ARIA_SRC = read('assets/aria.js');
+const SHELL_SRC = read('assets/shell-pane-v2.js');
+const JOBS_SRC = read('assets/job-actions-v2.js');
+const PANE_SRC = read('assets/pane-commissions.js');
+const SESSION_SRC = read('assets/session.js');
+
+const TOKENS = {
+  '--cyan': '#22D3EE', '--violet': '#A78BFA', '--emerald': '#34D399',
+  '--amber': '#FBBF24', '--rose': '#FB7185', '--blue': '#60A5FA',
+  '--line-2': '#1F2A36', '--ink': '#E6EDF3',
+};
+
+const plain = (v) => JSON.parse(JSON.stringify(v));
+
+function apiError(status, code) {
+  return Object.assign(new Error(code), { name: 'OpsApiError', status, code });
+}
+
+function buildPage(dom, body) {
+  const el = (parent, tag, attrs = {}) => {
+    const node = dom.element(tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    parent.appendChild(node);
+    return node;
+  };
+  body.setAttribute('data-pane', 'commissions');
+  body.className = 'is-booting';
+  const boot = el(body, 'main', { class: 'gate gate-boot gate-center' });
+  el(boot, 'h1', { class: 'sr' }).textContent = 'Aria Operations';
+  el(body, 'main', { class: 'gate gate-failed gate-center', id: 'gateFailed', tabindex: '-1' });
+  const appGate = el(body, 'div', { class: 'gate gate-app' });
+  el(appGate, 'div', { id: 'app' });
+}
+
+const settle = async () => { for (let i = 0; i < 10; i += 1) await new Promise((r) => setImmediate(r)); };
+
+/* Loads the page the way ops/commissions.html loads it. `answer(endpoint, opts)`
+   returns what the route would, or throws what api.js would; returning
+   undefined falls through to the fixture. */
+async function boot({ search = '', role = 'owner', answer, runTimers } = {}) {
+  const calls = [];
+  const dom = makeDom({
+    tokens: TOKENS,
+    href: 'https://ops.example.invalid/ops/commissions.html' + search,
+    runTimers,
+  });
+  const body = dom.element('body');
+  dom.root.appendChild(body);
+  dom.doc.body = body;
+  buildPage(dom, body);
+
+  dom.window.OpsTheme = { current: () => 'dark', toggle() {} };
+  dom.window.OpsSession = {
+    state: { admin: { displayName: 'Rhea Okafor', email: 'rhea.okafor@example.invalid', role } },
+    boot: () => Promise.resolve({ admin: dom.window.OpsSession.state.admin }),
+    call: (endpoint, opts) => {
+      const o = opts || {};
+      calls.push({ endpoint, method: o.method || 'GET', body: o.body, query: o.query, type: o.responseType });
+      try {
+        const out = answer ? answer(endpoint, o, calls) : undefined;
+        if (out !== undefined) return out instanceof Promise ? out : Promise.resolve(out);
+        const stub = commissionsStub(endpoint, '', {});
+        if (stub && stub.__status) return Promise.reject(apiError(stub.__status, stub.body.error.code));
+        return Promise.resolve(stub);
+      } catch (err) { return Promise.reject(err); }
+    },
+    signOut: () => Promise.resolve(),
+    role: () => role,
+    hasRole: (roles) => !roles || roles.includes(role),
+    daysLeft: () => 12,
+  };
+
+  vm.createContext(dom.window);
+  vm.runInContext(REGISTRY_SRC, dom.window, { filename: 'pane-registry.js' });
+  vm.runInContext(ARIA_SRC, dom.window, { filename: 'aria.js' });
+  vm.runInContext(SHELL_SRC, dom.window, { filename: 'shell-pane-v2.js' });
+  vm.runInContext(JOBS_SRC, dom.window, { filename: 'job-actions-v2.js' });
+  vm.runInContext(PANE_SRC, dom.window, { filename: 'pane-commissions.js' });
+  await settle();
+  return { ...dom, body, calls, content: dom.doc.getElementById('content') };
+}
+
+const buttons = (root) => findAll(root, (n) => n.tagName.toLowerCase() === 'button');
+const buttonNamed = (root, text) => buttons(root).find((b) => allText(b) === text);
+const buttonLabelled = (root, label) => buttons(root).find((b) => b.getAttribute('aria-label') === label);
+const dialogOf = (view) => view.body.children.find((c) => c.getAttribute('role') === 'dialog');
+const writes = (view) => view.calls.filter((c) => c.method !== 'GET');
+const COSTA = 'Costa Sprint Collective';
+const PENDING = COSTA_ACCRUALS.filter((a) => a.state === 'accrued');
+
+/* ------------------------------------------------------------- deciding */
+
+test('Approve sends every pending accrual of the group with the version on screen, as one request, and nothing else', async () => {
+  const view = await boot({
+    answer: (endpoint, o) => (o.method === 'POST' ? { decided: PENDING.length } : undefined),
+  });
+  buttonLabelled(view.content, 'Approve ' + COSTA).dispatch('click');
+  await settle();
+
+  const sent = writes(view);
+  assert.equal(sent.length, 1, 'a decision must be one request');
+  assert.equal(sent[0].endpoint, `/api/ops/commissions/periods/${PERIOD}/decisions`);
+  assert.deepEqual(plain(sent[0].body), {
+    verdict: 'approve',
+    accruals: PENDING.map((a) => ({ id: a.id, expectedVersion: a.version })),
+  });
+  assert.match(allText(view.content), /approved/i);
+});
+
+test('A decision is not drawn until the server has answered it', async () => {
+  let answer;
+  const held = new Promise((resolve) => { answer = resolve; });
+  const view = await boot({ answer: (endpoint, o) => (o.method === 'POST' ? held : undefined) });
+  buttonLabelled(view.content, 'Approve ' + COSTA).dispatch('click');
+  await settle();
+  const text = allText(view.content);
+  assert.match(text, /Approving/);
+  assert.doesNotMatch(text, /1 group approved|group approved/, 'the result was shown before the server answered');
+  assert.equal(buttonLabelled(view.content, 'Approve ' + COSTA).disabled, true, 'the row can be approved twice while busy');
+  buttonLabelled(view.content, 'Approve ' + COSTA).dispatch('click');
+  assert.equal(writes(view).length, 1, 'a second click sent a second decision');
+  answer({ decided: PENDING.length });
+  await settle();
+});
+
+test('A conflict says nothing was approved, reloads the month and does not send again', async () => {
+  const view = await boot({
+    answer: (endpoint, o) => { if (o.method === 'POST') throw apiError(409, 'accrual_version_conflict'); return undefined; },
+  });
+  const before = view.calls.length;
+  buttonLabelled(view.content, 'Approve ' + COSTA).dispatch('click');
+  await settle();
+  assert.equal(writes(view).length, 1, 'the decision was sent again behind the operator');
+  assert.match(allText(view.content), /Nothing was approved/);
+  assert.ok(view.calls.slice(before).some((c) => c.endpoint === `/api/ops/commissions/periods/${PERIOD}` && c.method === 'GET'), 'the month was not read again');
+});
+
+test('A reject sends nothing until there is a reason and a note of at least 20 characters, then sends the trimmed note', async () => {
+  const view = await boot({ answer: (endpoint, o) => (o.method === 'POST' ? { decided: PENDING.length } : undefined) });
+  buttonLabelled(view.content, 'Reject ' + COSTA).dispatch('click');
+  const box = dialogOf(view);
+  assert.ok(box, 'the reject dialog did not open');
+  const go = buttons(box).find((b) => /^Reject \d+ accruals$/.test(allText(b)));
+  const note = view.doc.getElementById('commissionsRejectNote');
+
+  note.value = 'too short';
+  go.dispatch('click');
+  assert.deepEqual(writes(view), [], 'a reject went out with a short note');
+  assert.equal(note.getAttribute('aria-invalid'), 'true');
+
+  note.value = '   Counted again under the March plan.  ';
+  go.dispatch('click');
+  await settle();
+  const sent = writes(view);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(plain(sent[0].body), {
+    verdict: 'reject',
+    accruals: PENDING.map((a) => ({ id: a.id, expectedVersion: a.version })),
+    reasonCategory: 'not_eligible_at_start',
+    note: 'Counted again under the March plan.',
+  });
+  assert.equal(dialogOf(view), undefined, 'the dialog stayed open after the write landed');
+});
+
+test('A viewer sees every group and no control that decides one; an operator decides but cannot publish', async () => {
+  const viewer = await boot({ role: 'viewer' });
+  assert.match(allText(viewer.content), new RegExp(COSTA));
+  assert.equal(buttonLabelled(viewer.content, 'Approve ' + COSTA), undefined, 'a viewer was offered Approve');
+  assert.equal(buttonLabelled(viewer.content, 'Reject ' + COSTA), undefined, 'a viewer was offered Reject');
+
+  const operator = await boot({ role: 'operator' });
+  assert.ok(buttonLabelled(operator.content, 'Approve ' + COSTA), 'an operator was not offered Approve');
+
+  const agreement = await boot({ role: 'operator', search: '?view=agreements&agreement=311' });
+  assert.equal(findAll(agreement.content, (n) => /^Publish v/.test(allText(n))).length, 0, 'an operator was offered Publish');
+  const list = await boot({ role: 'operator', search: '?view=agreements' });
+  assert.equal(buttonNamed(list.content, 'New agreement'), undefined, 'an operator was offered New agreement');
+});
+
+/* ---------------------------------------------------------------- money */
+
+test('Amounts in two currencies are written on separate lines and never added', async () => {
+  const groups = plain(PERIOD_VIEW.groups);
+  groups[0].totals = [{ amountMinor: 340, currency: 'EUR' }, { amountMinor: 170, currency: 'USD' }];
+  const view = await boot({
+    answer: (endpoint) => (endpoint === `/api/ops/commissions/periods/${PERIOD}`
+      ? { ...plain(PERIOD_VIEW), groups } : undefined),
+  });
+  const text = allText(view.content);
+  assert.match(text, /EUR\s3\.40/);
+  assert.match(text, /USD\s1\.70/);
+  assert.doesNotMatch(text, /5\.10/, 'the two currencies were added together');
+});
+
+/* --------------------------------------------------------- agreements */
+
+const typeRate = (view, value) => {
+  const input = view.doc.getElementById('commissionsRate');
+  input.value = value;
+  input.dispatch('input');
+  return input;
+};
+
+test('Publish carries the typed terms to the agreement, and only after the dialog is confirmed', async () => {
+  const view = await boot({
+    search: '?view=agreements&agreement=311',
+    answer: (endpoint, o) => (o.method === 'POST' ? { agreement: {} } : undefined),
+  });
+  typeRate(view, '18');
+  const publish = buttons(view.content).find((b) => /^Publish v3/.test(allText(b)));
+  assert.ok(publish, 'no Publish button for the changed terms');
+  assert.deepEqual(writes(view), []);
+  publish.dispatch('click');
+  assert.deepEqual(writes(view), [], 'publishing happened before the confirmation');
+  const box = dialogOf(view);
+  buttons(box).find((b) => /^Publish v3/.test(allText(b))).dispatch('click');
+  await settle();
+  const sent = writes(view);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].endpoint, '/api/ops/commissions/agreements/311/versions');
+  assert.equal(sent[0].body.kind, 'percent_of_net');
+  assert.equal(sent[0].body.rateBps, 1800);
+});
+
+test('The draft-terms read paints the last answer asked for, not the last to arrive', async () => {
+  const pending = [];
+  const view = await boot({
+    search: '?view=agreements&agreement=311',
+    answer: (endpoint, o) => {
+      if (/\/preview$/.test(endpoint)) return new Promise((resolve) => pending.push({ resolve, query: o.query }));
+      return undefined;
+    },
+  });
+  typeRate(view, '18');
+  typeRate(view, '19');
+  assert.equal(pending.length, 2);
+  assert.equal(pending[0].query.rateBps, 1800);
+  assert.equal(pending[1].query.rateBps, 1900);
+  pending[1].resolve({ ...PREVIEW, draft: [{ amountMinor: 999, currency: 'USD' }] });
+  await settle();
+  pending[0].resolve({ ...PREVIEW, draft: [{ amountMinor: 111, currency: 'USD' }] });
+  await settle();
+  const text = allText(view.content);
+  assert.match(text, /USD\s9\.99/, 'the newest answer was not drawn');
+  assert.doesNotMatch(text, /USD\s1\.11/, 'a stale answer overwrote the newest one');
+});
+
+/* --------------------------------------------------------------- audit */
+
+test('The audit trail shows the actor as the server sent it; the transport masks every other address', async () => {
+  const dom = makeDom({ tokens: TOKENS, runTimers: false, href: 'https://ops.example.invalid/ops/commissions.html' });
+  const body = dom.element('body');
+  dom.root.appendChild(body);
+  dom.doc.body = body;
+  dom.window.sessionStorage.setItem('ops-access', JSON.stringify({ token: 'stub-access', expiresAt: Date.now() + 86_400_000, s: 1 }));
+  const answers = {
+    '/api/ops/commissions/audit': AUDIT,
+    '/api/ops/commissions/reversals': { ...REVERSALS, note: 'Mail sam.whitlock@example.invalid' },
+  };
+  dom.window.OpsApi = {
+    OpsApiError: function OpsApiError() {},
+    request: (path) => Promise.resolve(JSON.parse(JSON.stringify(answers[path.replace(/\?.*$/, '')]))),
+  };
+  dom.window.OpsApi.OpsApiError.prototype = Object.create(Error.prototype);
+  vm.createContext(dom.window);
+  vm.runInContext(REGISTRY_SRC, dom.window, { filename: 'pane-registry.js' });
+  vm.runInContext(SESSION_SRC, dom.window, { filename: 'session.js' });
+
+  const audit = await dom.window.OpsSession.call('/api/ops/commissions/audit');
+  assert.equal(audit.events[0].actor, 'rhea.okafor@example.invalid', 'the actor of a decision was masked');
+  const other = await dom.window.OpsSession.call('/api/ops/commissions/reversals');
+  assert.doesNotMatch(other.note, /sam\.whitlock@example\.invalid/, 'an address outside the allowed path was not masked');
+});

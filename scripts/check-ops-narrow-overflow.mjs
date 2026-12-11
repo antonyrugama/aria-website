@@ -169,6 +169,7 @@ import { fileURLToPath } from 'node:url';
    already share: a literal buildWearableSyncPane result, shifted onto today's
    UTC dates so its thirty freshness columns land where the pane draws them. */
 import { WEARABLE_SYNC, SCHOOL_ROWS, SCHOOLS_LIST } from './ops-api-stub.mjs';
+import { commissionsStub, COMMISSIONS_PROOF } from './ops-commissions-fixture.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REGISTRY = 'ops/assets/pane-registry.js';
@@ -775,6 +776,8 @@ const PROOF = {
      state or a failure card. */
   wearables: [WEARABLE_SYNC.failedRuns[0].runKey, 'Polar is rate-limited.'],
   schools: [`Showing ${SCHOOL_ROWS.length} schools`, SCHOOL_ROWS[0].school.name],
+  /* The payee names and agreement codes only the drawn month prints. */
+  commissions: COMMISSIONS_PROOF,
   users: ['Nothing looked up yet'],
   settings: [ADMINS[0].email, AUDIT[0].reason, INTEGRATIONS.integrations[0].label]
 };
@@ -839,6 +842,9 @@ function stub(pathname, query) {
   if (pathname.startsWith('/api/ops/releases')) return { data: RELEASES };
   /* The schools router answers the bare payload, with no { data } wrapper. */
   if (pathname === '/api/ops/schools') return SCHOOLS_LIST;
+  /* The commissions router answers the bare payload too. */
+  const commissions = commissionsStub(pathname, '', {});
+  if (commissions) return commissions;
   if (pathname.startsWith('/api/ops/seval/admin/reviews/items/')) {
     return { data: {
       ...REVIEW_ITEM,

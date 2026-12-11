@@ -174,6 +174,8 @@
   EMAIL_PATHS[opsPath('/auth/reauth')] = { 'data.admin.email': true };
   EMAIL_PATHS[opsPath('/admins')] = { 'data.*.email': true };
   EMAIL_PATHS[opsPath('/audit')] = { 'data.*.actorEmail': true };
+  /* The commissions routes answer the bare payload, with no { data } wrapper. */
+  EMAIL_PATHS[opsPath('/commissions/audit')] = { 'events.*.actor': true };
   EMAIL_PATHS[opsPath('/users/lookup')] = {
     'data.recorded.actor': true,
     'data.matches.*.maskedEmail': true

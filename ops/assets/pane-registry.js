@@ -224,6 +224,16 @@
          inventing bounds. */
       wave: 'W3', scope: false, range: false, env: false
     },
+    commissions: {
+      file: 'commissions.html', icon: 'spend', label: 'Coach commissions', group: 'How we are doing',
+      destination: 'money',
+      question: 'Which coach commissions are waiting for a decision, and what has been decided?',
+      /* The month, the tab and the audit filters are this pane's own controls,
+         drawn in the shared bar: none of the shell's App, range or environment
+         controls reaches the commissions reads. Every role can read; only the
+         Owner and Operator decide, and only the Owner publishes an agreement. */
+      wave: 'W3', scope: false, range: false, env: false
+    },
     delivery: {
       file: 'delivery.html', icon: 'spark', label: 'Delivery', group: 'How we are doing',
       destination: 'ai', datedHead: true, heading: 'Aria AI', headIcon: 'spark',

@@ -1230,6 +1230,61 @@
       }
     ],
 
+    commissions: [
+      {
+        id: 'commissions-close', kind: 'section', title: 'The month\'s close',
+        anchor: { selector: '.cm-close' },
+        body: 'One month of coach and club commissions. It says how many groups still need a ' +
+          'decision, the amount waiting in each currency, and the date the month should be ' +
+          'decided by. A group is one payee on one agreement version.',
+        missing: 'The month is not drawn, either because it is still being read or because it ' +
+          'could not be read.'
+      },
+      {
+        id: 'commissions-tabs', kind: 'section', title: 'Pending, reversals, audit and agreements',
+        anchor: { selector: '.cm-tabs' },
+        body: 'Pending is the month to decide. Reversals are store refunds and revoked access ' +
+          'that took money back out. The audit trail is every decision with who made it. ' +
+          'Agreements are the terms each payee accepted.'
+      },
+      {
+        id: 'commissions-decide', kind: 'action', title: 'Approve or reject a group',
+        anchor: { selector: '.cm-acts' },
+        roles: ['owner', 'operator'],
+        action: {
+          does: 'Approve moves every pending accrual in the group to approved, awaiting ' +
+            'settlement. Reject needs a reason and a note of at least 20 characters. The payee ' +
+            'sees the reason, never your note. Nothing is credited during the pilot.',
+          who: 'Owners and operators. Viewers can read the month but are not shown the buttons.',
+          audited: 'Every accrual is logged with your name, the time, the reason and the note.',
+          undo: 'A decision is final. A correction is a new entry in the audit trail.'
+        },
+        missing: 'No buttons are drawn, either because every group is decided or because this ' +
+          'role cannot decide.'
+      },
+      {
+        id: 'commissions-decided', kind: 'section', title: 'Decided groups',
+        anchor: { selector: 'section', title: 'Decided' },
+        body: 'Groups that already have an answer: approved and awaiting settlement, rejected ' +
+          'with the reason the payee sees, or cancelled by a store refund. Decisions are final.',
+        missing: 'The band sits under the month, so it is not drawn until the month is.'
+      },
+      {
+        id: 'commissions-after', kind: 'section', title: 'After approval',
+        anchor: { selector: 'section', title: 'After approval' },
+        body: 'This page stops at approved, awaiting settlement. Aria billing credits approved ' +
+          'groups to the payee\'s plan bill later. During the pilot nothing is credited.',
+        missing: 'The note sits under the month, so it is not drawn until the month is.'
+      },
+      {
+        id: 'commissions-agreements', kind: 'section', title: 'Agreement terms',
+        anchor: { selector: '#commissionsTab-agreements' },
+        body: 'Each payee\'s terms by version. Publishing a new version is a separate step for ' +
+          'the Owner: the payee has to accept it before it applies, and it starts the first ' +
+          'month after they do.'
+      }
+    ],
+
     wearables: [
       {
         id: 'wearables-hero', kind: 'section', title: 'The headline',

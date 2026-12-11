@@ -70,6 +70,7 @@ const PANES = [
   { pane: 'analytics', url: '/ops/analytics.html', title: 'Growth' },
   { pane: 'usage', url: '/ops/usage.html', title: 'Usage detail' },
   { pane: 'schools', url: '/ops/schools.html', title: 'Schools' },
+  { pane: 'commissions', url: '/ops/commissions.html', title: 'Coach commissions' },
   { pane: 'spend', url: '/ops/spend.html', title: 'Money' },
   { pane: 'delivery', url: '/ops/delivery.html', title: 'Delivery' },
   { pane: 'review', url: '/ops/review.html', title: 'Human review' },
