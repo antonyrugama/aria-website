@@ -455,12 +455,19 @@ test('After a conflict and a good reload a new Reject carries the versions of th
       return undefined;
     },
   });
-  buttonLabelled(view.content, 'Reject ' + COSTA).dispatch('click');
+  const staleTrigger = buttonLabelled(view.content, 'Reject ' + COSTA);
+  staleTrigger.focus();
+  staleTrigger.dispatch('click');
+  // The list is rebuilt before the dialog closes. A browser cannot focus a detached node; the harness can, which would hide the loss.
+  staleTrigger.focus = () => {};
   view.doc.getElementById('commissionsRejectNote').value = 'Counted again under the March plan.';
   buttons(dialogOf(view)).find((b) => /^Reject \d+ accruals/.test(allText(b))).dispatch('click');
   await settle();
   assert.equal(writes(view).length, 1);
   assert.deepEqual(plain(writes(view)[0].body.accruals.map((a) => a.expectedVersion)), [1, 1, 1, 1, 1]);
+  const freshTrigger = buttonLabelled(view.content, 'Reject ' + COSTA);
+  assert.notEqual(freshTrigger, staleTrigger, 'the list was not rebuilt');
+  assert.equal(view.doc.activeElement, freshTrigger, 'focus did not return to the refreshed group\u2019s Reject trigger');
 
   const again = dialogOf(view);
   if (again) {
@@ -475,6 +482,28 @@ test('After a conflict and a good reload a new Reject carries the versions of th
   await settle();
   assert.equal(writes(view).length, 2, 'no second reject went out');
   assert.deepEqual(plain(writes(view)[1].body.accruals.map((a) => a.expectedVersion)), [7, 7, 7, 7, 7], 'the re-submit carried stale versions');
+});
+
+test('After a conflict and a good reload that no longer lists the group, focus lands on the error bar, not on the page', async () => {
+  let reloaded = false;
+  const view = await boot({
+    answer: (endpoint, o) => {
+      if (o.method === 'POST') { reloaded = true; throw apiError(409, 'accrual_version_conflict'); }
+      if (endpoint === `/api/ops/commissions/periods/${PERIOD}` && reloaded) return { ...plain(PERIOD_VIEW), groups: plain(PERIOD_VIEW.groups).slice(1) };
+      return undefined;
+    },
+  });
+  const trigger = buttonLabelled(view.content, 'Reject ' + COSTA);
+  trigger.focus();
+  trigger.dispatch('click');
+  trigger.focus = () => {};
+  view.doc.getElementById('commissionsRejectNote').value = 'Counted again under the March plan.';
+  buttons(dialogOf(view)).find((b) => /^Reject \d+ accruals/.test(allText(b))).dispatch('click');
+  await settle();
+  assert.equal(dialogOf(view), undefined, 'the dialog stayed open');
+  const active = view.doc.activeElement;
+  assert.ok(active && hasClass(active, 'cm-receipt'), 'focus did not land on the error bar');
+  assert.match(allText(active), /Someone decided some of these first/);
 });
 
 test('While decisions are locked the row Reject and the drill-down Reject N selected are disabled', async () => {

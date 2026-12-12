@@ -702,8 +702,15 @@
 
     /* ------------------------------------------------------- reject dialog */
 
+    /* The list was rebuilt, so the opener the modal saved is detached. Put focus on the fresh Reject trigger of the same group, or on the error bar when that group is gone or locked. */
+    function focusAfterConflict(key) {
+      var node = key && content.querySelector('[data-fk="' + key + '"]');
+      if (!node || node.disabled) node = bulkHost.querySelector('.cm-receipt');
+      if (node && node.focus) node.focus();
+    }
+
     function openReject(spec) {
-      /* spec: { payee, agreement, accruals: [{id,version,amountMinor,currency}], ofTotal } */
+      /* spec: { payee, agreement, accruals: [{id,version,amountMinor,currency}], ofTotal, focusKey } */
       if (actionsLocked()) return;
       var first = REASONS[0];
       var reasonSel = selectOf(REASONS.map(function (r) { return [r.id, r.ops]; }), first.id, 'commissionsRejectReason');
@@ -776,6 +783,7 @@
                   showError('Someone decided some of these first. Nothing was rejected. The list is up to date. Open Reject again from it.');
                 }
                 redrawPending();
+                if (ok) focusAfterConflict(spec.focusKey);
                 if (!ok) api.alert('Someone decided some of these first. Couldn\u2019t refresh the list. Close this and reload it.');
               });
             }
@@ -786,7 +794,7 @@
 
     function rejectGroup(g) {
       var pend = pendingOf(g);
-      openReject({ payee: payeeName(g.payee), agreement: agreementRef(g.agreement.id, g.agreement.version), accruals: pend, ofTotal: pend.length });
+      openReject({ payee: payeeName(g.payee), agreement: agreementRef(g.agreement.id, g.agreement.version), accruals: pend, ofTotal: pend.length, focusKey: 'reject-' + groupKey(g) });
     }
 
     function rejectSelected() {
@@ -798,7 +806,7 @@
       if (!picked.length) return;
       openReject({
         payee: payeeName(g.payee), agreement: agreementRef(g.agreement.id, g.agreement.version),
-        accruals: picked, ofTotal: pendingOf(g).length
+        accruals: picked, ofTotal: pendingOf(g).length, focusKey: 'reject-' + keys[0]
       });
     }
 
@@ -1195,6 +1203,7 @@
       var r = st.receipt;
       if (r) {
         var bar = h('div', { className: 'cm-bulk cm-receipt', role: r.error ? 'alert' : 'status' });
+        if (r.error) bar.setAttribute('tabindex', '-1');
         if (r.error) {
           bar.appendChild(h('div', {}, [text('div', 't', r.error)]));
           bar.appendChild(h('div', { className: 'cm-bulk-acts' }, [iconButton('x', 'Dismiss', 'btn-ghost btn-icon cm-rc-x', function () { st.receipt = null; renderBulk(); })]));
