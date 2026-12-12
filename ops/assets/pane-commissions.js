@@ -765,15 +765,18 @@
           }, function (err) {
             api.busy(false);
             var s = statusOf(err);
-            /* A conflict means the accrual versions this dialog holds are old: Reject stays off until the list is read again. */
+            /* A conflict means the accrual versions this dialog holds are old: Reject stays off, and once the list is read again the dialog closes so a new one is built from the fresh versions. */
             if (s === 409) api.go.disabled = true;
             api.alert(s === 409 ? 'Someone decided some of these first. Nothing changed. Close this and try again.'
               : s === 403 ? 'Your role can\u2019t decide commissions. Nothing changed.' : 'Couldn\u2019t reject. Nothing changed.');
             if (s === 409) {
               refreshList().then(function (ok) {
+                if (ok) {
+                  dialog.modal.close();
+                  showError('Someone decided some of these first. Nothing was rejected. The list is up to date. Open Reject again from it.');
+                }
                 redrawPending();
-                if (ok) api.go.disabled = false;
-                else api.alert('Someone decided some of these first. Couldn\u2019t refresh the list. Close this and reload it.');
+                if (!ok) api.alert('Someone decided some of these first. Couldn\u2019t refresh the list. Close this and reload it.');
               });
             }
           });
@@ -995,9 +998,13 @@
       tr.appendChild(h('td', { className: 'r mono', text: money(a.netMinor, a.currency) }));
       tr.appendChild(h('td', { className: 'r mono' + (a.state === 'rejected' || a.state === 'cancelled' ? ' cm-struck' : ''), text: money(a.amountMinor, a.currency) }));
       var end = h('td', { className: 'r' });
-      if (pend) end.appendChild(button('Reject\u2026', 'cm-linkbtn quiet', function () {
-        openReject({ payee: payeeName(g.payee), agreement: agreementRef(g.agreement.id, g.agreement.version), accruals: [a], ofTotal: pendingOf(g).length });
-      }, { 'aria-label': 'Reject ' + athleteName(a.athleteRef) + ', accrual ' + a.id }));
+      if (pend) {
+        var rowReject = button('Reject\u2026', 'cm-linkbtn quiet', function () {
+          openReject({ payee: payeeName(g.payee), agreement: agreementRef(g.agreement.id, g.agreement.version), accruals: [a], ofTotal: pendingOf(g).length });
+        }, { 'aria-label': 'Reject ' + athleteName(a.athleteRef) + ', accrual ' + a.id });
+        if (actionsLocked()) rowReject.disabled = true;
+        end.appendChild(rowReject);
+      }
       tr.appendChild(end);
       return tr;
     }
@@ -1046,7 +1053,9 @@
 
       var foot = h('div', { className: 'cm-drill-foot' });
       if (picked.length) {
-        foot.appendChild(button('Reject ' + picked.length + ' selected\u2026', 'btn-sm cm-no', rejectSelected));
+        var footReject = button('Reject ' + picked.length + ' selected\u2026', 'btn-sm cm-no', rejectSelected);
+        if (actionsLocked()) footReject.disabled = true;
+        foot.appendChild(footReject);
         foot.appendChild(button('Clear', 'cm-linkbtn', function () { st.accSel[key] = {}; drawPending(); }));
       }
       if (rows.length > shown.length || all && rows.length > PREVIEW_ROWS) {
