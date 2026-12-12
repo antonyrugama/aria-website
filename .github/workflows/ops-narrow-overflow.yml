@@ -20,12 +20,14 @@ on:
     paths:
       - 'ops/**'
       - 'scripts/check-ops-narrow-overflow.mjs'
+      - 'scripts/ops-page-ready.mjs'
       - '.github/workflows/ops-narrow-overflow.yml'
   push:
     branches: [main]
     paths:
       - 'ops/**'
       - 'scripts/check-ops-narrow-overflow.mjs'
+      - 'scripts/ops-page-ready.mjs'
       - '.github/workflows/ops-narrow-overflow.yml'
   workflow_dispatch:
 

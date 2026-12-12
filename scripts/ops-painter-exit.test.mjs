@@ -123,10 +123,9 @@ const PAINT_TEST = 'every class this pane draws is one a loaded sheet moves a va
    because waiting out the port loop is the thing it is testing. */
 const WATCHDOG_MS = 60_000;
 
-/* A case that sits through the whole port wait has not hung -- it has done
-   exactly what it was asked -- so case C is allowed several times the wait, for
-   the child's own startup on a loaded machine on top of it. */
-const SLOW_WATCHDOG_MS = 90_000;
+/* Case C uses a half-second synthetic startup budget. Leave ample room for
+   the child runner and cleanup without spending the real Chrome timeout. */
+const SILENT_BROWSER_WATCHDOG_MS = 10_000;
 
 /* What "fast" means for case B, set between the two things it has to separate:
    the cost of the case as it stands, and the port wait it must not have
@@ -283,8 +282,8 @@ test('a run whose browser dies on startup fails, ends, and leaves no profile beh
    pid this test watches is the pid the launch spawned and holds: no
    intermediate shell to absorb the signal and leave the sleep orphaned.
 
-   It costs the full port wait, on purpose. That wait is what puts a live
-   child under a throw. */
+   The startup poll count is shortened, not bypassed: exhausting that same
+   loop with a live child is what puts the process under a throw. */
 test('a run whose browser never answers fails, ends, and kills the browser', async () => {
   const scratch = mkdtempSync(join(REPO, '.ops-painter-exit-'));
   const stub = join(scratch, 'silent-browser.sh');
@@ -294,8 +293,8 @@ test('a run whose browser never answers fails, ends, and kills the browser', asy
     writeFileSync(stub, '#!/bin/sh\necho $$ > ' + JSON.stringify(pidFile) + '\nexec sleep 120\n');
     chmodSync(stub, 0o755);
 
-    run = await runPaintSweep({ OPS_PAINT_BROWSERS: stub, TMPDIR: scratch }, scratch,
-      { watchdogMs: SLOW_WATCHDOG_MS, pidFile });
+    run = await runPaintSweep({ OPS_PAINT_BROWSERS: stub, OPS_PAINT_STARTUP_TRIES: '5', TMPDIR: scratch }, scratch,
+      { watchdogMs: SILENT_BROWSER_WATCHDOG_MS, pidFile });
 
     assertEndedInFailure(run,
       'Here: the server, the profile directory, and a browser process that is STILL RUNNING.');

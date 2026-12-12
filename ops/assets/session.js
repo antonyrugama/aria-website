@@ -174,6 +174,10 @@
   EMAIL_PATHS[opsPath('/auth/reauth')] = { 'data.admin.email': true };
   EMAIL_PATHS[opsPath('/admins')] = { 'data.*.email': true };
   EMAIL_PATHS[opsPath('/audit')] = { 'data.*.actorEmail': true };
+  /* The commissions routes answer the bare payload, with no { data } wrapper. */
+  EMAIL_PATHS[opsPath('/commissions/audit')] = { 'events.*.actor': true };
+  /* A decided group names the operator who decided it, the same address the audit trail shows. */
+  EMAIL_PATHS[opsPath('/commissions/periods/:period')] = { 'groups.*.decidedBy': true };
   EMAIL_PATHS[opsPath('/users/lookup')] = {
     'data.recorded.actor': true,
     'data.matches.*.maskedEmail': true
@@ -195,6 +199,7 @@
     if (bare === opsPath('/users/lookup')) return bare;
     if (/^\/api\/ops\/users\/[^/]+\/reveal$/.test(bare)) return opsPath('/users/:reference/reveal');
     if (/^\/api\/ops\/users\/[^/]+$/.test(bare)) return opsPath('/users/:reference');
+    if (/^\/api\/ops\/commissions\/periods\/\d{4}-\d{2}$/.test(bare)) return opsPath('/commissions/periods/:period');
     return bare;
   }
 

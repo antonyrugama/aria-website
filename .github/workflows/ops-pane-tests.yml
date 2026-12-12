@@ -23,6 +23,7 @@ on:
       - 'scripts/check-ops-*.mjs'
       - 'scripts/*.test.mjs'
       - 'scripts/ops-dom-harness.mjs'
+      - 'scripts/ops-page-ready.mjs'
       - 'scripts/ops-api-stub.mjs'
       - 'scripts/ops-spend-fixture.mjs'
       - '.github/workflows/ops-*.yml'
@@ -36,6 +37,7 @@ on:
       - 'scripts/check-ops-*.mjs'
       - 'scripts/*.test.mjs'
       - 'scripts/ops-dom-harness.mjs'
+      - 'scripts/ops-page-ready.mjs'
       - 'scripts/ops-api-stub.mjs'
       - 'scripts/ops-spend-fixture.mjs'
       - '.github/workflows/ops-*.yml'
@@ -58,4 +60,6 @@ jobs:
         # above has always been the wider glob, so a test file named anything
         # else triggered this job and then was not executed by it — a test that
         # never runs is the quietest false green there is.
-        run: node --test scripts/*.test.mjs
+        # Bound file workers explicitly; Node's per-host default otherwise
+        # serializes this browser-heavy suite on a two-core runner.
+        run: node --test --test-concurrency=4 scripts/*.test.mjs

@@ -66,6 +66,17 @@ boundary or automatically focusable evidence scroll boxes whose overflow depends
 on the host's fallback font; the raw stops remain in `KBD_JSON` evidence.
 Regenerate that audit with `node scripts/ops-keyboard-walk.mjs`, as CI does.
 
+Browser sweeps share `scripts/ops-page-ready.mjs`: after the new document loads,
+wait for reads to finish, fonts to load and the DOM to stay unchanged for 200 ms
+(30-second failure ceiling), rather than sleeping at every pane. Existing pane,
+state, population and result assertions still decide whether the right content
+was measured. This does not wait for work scheduled after that quiet window.
+Focus-paint sampling, tour-step paint delays and the pre-script shell experiments
+keep their existing timing. The painter cleanup test shortens only its synthetic
+silent-browser startup poll count; real Chrome still gets 30 seconds to start.
+The unit job uses four file workers within its existing runner, rather than a
+host-dependent default. It runs the same complete `scripts/*.test.mjs` glob.
+
 Private evidence downloads use `OpsSession.call(path, { responseType: 'blob' })`
 and a short-lived object URL. Successful binary responses bypass string masking;
 errors still follow the normal authentication and error path. Evidence is not
@@ -197,7 +208,7 @@ font-src = 'self'
 connect-src = 'self' https://api.runwitharia.com
 base-uri = 'none'
 form-action = 'none'
-pages carrying this exact policy = 19
+pages carrying this exact policy = 20
 ```
 
 What follows from wanting it this strict:
@@ -209,9 +220,9 @@ What follows from wanting it this strict:
   from the markup, is counted rather than remembered:
 
   ```claims id=csp-pages
-  pages in ops/ = 19
-  pages declaring the policy in a <meta> = 19
-  pages loading assets/theme.js = 19
+  pages in ops/ = 20
+  pages declaring the policy in a <meta> = 20
+  pages loading assets/theme.js = 20
   pages with an inline <script> = 0
   pages with a style attribute in markup = 0
   ```
@@ -287,6 +298,7 @@ ops/
   delivery.html         Aria AI, Delivery: what the AI worked, and what is waiting for review
   releases.html         App releases
   schools.html          Schools: list, one school, create a school
+  commissions.html      Coach commissions: decide a month, reversals, audit trail, agreement terms
   users.html            Look up a user
   settings.html         Settings (owner only)
   assets/
@@ -318,6 +330,7 @@ ops/
     pane-evaluations.js scenarios, dataset validation, private quarantine import, approval handoffs and admission
     pane-releases.js    App releases
     pane-schools.js     Schools
+    pane-commissions.js Coach commissions
     pane-users.js       Look up a user
     settings.js         Settings
   shell-v2.html         the v2 design system, rendered — reference page, not a pane
@@ -337,6 +350,7 @@ ops/
     pane-settings-v2.css  Settings' own shapes
     pane-users-v2.css     Look up a user's own shapes
     pane-schools-v2.css   Schools' own shapes
+    pane-commissions-v2.css  Coach commissions' own shapes
     pane-run-history-v2.js   What happened
     pane-run-history-v2.css  What happened's own shapes
     pane-jobs-live-v2.js     Happening now
@@ -364,12 +378,12 @@ something, or a file that is deleted, is a red test rather than a stale sentence
 
 ```claims id=assets-by-page
 alerts-model.js = alerts.html, index.html, problems.html
-api.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, setup.html, spend.html, usage.html, users.html, wearables.html
-aria.css = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, shell-v2.html, spend.html, usage.html, users.html, wearables.html
-aria.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, shell-v2.html, spend.html, usage.html, users.html, wearables.html
+api.js = alerts.html, analytics.html, commissions.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, setup.html, spend.html, usage.html, users.html, wearables.html
+aria.css = alerts.html, analytics.html, commissions.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, shell-v2.html, spend.html, usage.html, users.html, wearables.html
+aria.js = alerts.html, analytics.html, commissions.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, shell-v2.html, spend.html, usage.html, users.html, wearables.html
 auth-fonts.css = login.html, setup.html
 icons.js = login.html, setup.html
-job-actions-v2.js = jobs-live.html, run-history.html, schools.html
+job-actions-v2.js = commissions.html, jobs-live.html, run-history.html, schools.html
 login.js = login.html
 operate.js = (no page)
 ops.css = login.html, setup.html
@@ -377,6 +391,8 @@ pane-alerts-v2.css = problems.html
 pane-alerts.js = problems.html
 pane-analytics-v2.css = analytics.html
 pane-analytics.js = analytics.html
+pane-commissions-v2.css = commissions.html
+pane-commissions.js = commissions.html
 pane-data.js = (no page)
 pane-delivery-v2.css = delivery.html
 pane-delivery.js = delivery.html
@@ -388,7 +404,7 @@ pane-jobs-live-v2.css = jobs-live.html
 pane-jobs-live-v2.js = jobs-live.html
 pane-overview-v2.css = index.html
 pane-overview.js = index.html
-pane-registry.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, setup.html, spend.html, usage.html, users.html, wearables.html
+pane-registry.js = alerts.html, analytics.html, commissions.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, setup.html, spend.html, usage.html, users.html, wearables.html
 pane-releases-v2.css = releases.html
 pane-releases.js = releases.html
 pane-review-admin.css = review.html
@@ -409,16 +425,16 @@ pane-users-v2.css = users.html
 pane-users.js = users.html
 pane-wearables-v2.css = wearables.html
 pane-wearables-v2.js = wearables.html
-session.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
+session.js = alerts.html, analytics.html, commissions.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
 settings.js = settings.html
 setup.js = setup.html
-shell-pane-v2.css = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
-shell-pane-v2.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
+shell-pane-v2.css = alerts.html, analytics.html, commissions.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
+shell-pane-v2.js = alerts.html, analytics.html, commissions.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
 shell-v2.js = shell-v2.html
 shell.js = (no page)
-theme.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, setup.html, shell-v2.html, spend.html, usage.html, users.html, wearables.html
-tour-v2.css = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
-tour.js = alerts.html, analytics.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
+theme.js = alerts.html, analytics.html, commissions.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, setup.html, shell-v2.html, spend.html, usage.html, users.html, wearables.html
+tour-v2.css = alerts.html, analytics.html, commissions.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
+tour.js = alerts.html, analytics.html, commissions.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
 ```
 
 A file no page loads is not automatically dead: some are kept alive by the tests, which load
@@ -543,6 +559,7 @@ problems = problems.html, shell-pane-v2.js, pane-alerts-v2.css
 wearables = wearables.html, shell-pane-v2.js, pane-wearables-v2.css
 analytics = analytics.html, shell-pane-v2.js, pane-analytics-v2.css
 spend = spend.html, shell-pane-v2.js, pane-spend-v2.css
+commissions = commissions.html, shell-pane-v2.js, pane-commissions-v2.css
 delivery = delivery.html, shell-pane-v2.js, pane-delivery-v2.css
 review = review.html, shell-pane-v2.js, pane-review-admin.css
 evals = evaluations.html, shell-pane-v2.js, pane-evaluations-v2.css
@@ -1228,6 +1245,7 @@ every `/api/…` string literal that file spells:
 ```claims id=pane-read-endpoints
 pane-alerts.js = /api/ops/alerts/problems, /api/ops/alerts/problems/, /api/ops/alerts/rules, /api/ops/alerts/rules/
 pane-analytics.js = /api/ops/growth, /api/ops/releases, /api/ops/summary, /api/ops/usage
+pane-commissions.js = /api/ops/commissions
 pane-data.js = (no route literal)
 pane-delivery.js = /api/ops/costs, /api/ops/runs, /api/ops/seval/admin/reviews/queue, /api/ops/summary
 pane-evaluations.js = /api/ops/seval/admin/datasets/, /api/ops/seval/admin/overview, /api/ops/seval/admin/scenarios/, /api/ops/seval/operations
@@ -1268,8 +1286,8 @@ problems, People reveals a masked field, and Aria quality posts an evaluation. D
 than asserted, from the HTTP method each file spells:
 
 ```claims id=write-capable-assets
-ops assets naming a write method = job-actions-v2.js, login.js, pane-alerts.js, pane-evaluations.js, pane-review-admin.js, pane-run-history-v2.js, pane-schools.js, pane-ugc.js, pane-users.js, session.js, settings.js, setup.js
-of those, pane scripts = pane-alerts.js, pane-evaluations.js, pane-review-admin.js, pane-run-history-v2.js, pane-schools.js, pane-ugc.js, pane-users.js
+ops assets naming a write method = job-actions-v2.js, login.js, pane-alerts.js, pane-commissions.js, pane-evaluations.js, pane-review-admin.js, pane-run-history-v2.js, pane-schools.js, pane-ugc.js, pane-users.js, session.js, settings.js, setup.js
+of those, pane scripts = pane-alerts.js, pane-commissions.js, pane-evaluations.js, pane-review-admin.js, pane-run-history-v2.js, pane-schools.js, pane-ugc.js, pane-users.js
 ```
 
 `settings.js` is the v1 script, `job-actions-v2.js` is the shared cancel/retry helper, and
@@ -1597,6 +1615,7 @@ those panes now.
     ops.css .table-wrap = position: relative
     pane-alerts-v2.css .scrollx = position: relative
     pane-alerts-v2.css .ugc-preview = position: relative
+    pane-commissions-v2.css .cm-scroll = position: relative
     pane-jobs-live-v2.css .u-scroll = position: relative
     pane-releases-v2.css .tbl-scroll = position: relative
     pane-run-history-v2.css .rh-content-region = position: relative
@@ -2122,6 +2141,7 @@ its own `:focus-visible` rule sets. A box that loses its rule, or gains one, is 
 ```claims id=table-focus-rings
 pane-alerts-v2.css .scrollx = outline-offset: -2px
 pane-alerts-v2.css .ugc-preview = outline-offset: -2px
+    pane-commissions-v2.css .cm-scroll = outline-offset: -2px
 pane-jobs-live-v2.css .u-scroll = outline-offset: -2px
 pane-releases-v2.css .tbl-scroll = border-radius: 0; outline-offset: -2px
 pane-run-history-v2.css .rh-content-region = outline-offset: -2px
@@ -2654,7 +2674,7 @@ Which of these classes any page can still draw is therefore derived rather than 
 .masked = declared in ops.css, pane-users-v2.css; drawn by users.html; painted where drawn
 .reveal-note = declared in ops.css, pane-users-v2.css; drawn by users.html; painted where drawn
 .nav-count = declared in ops.css; drawn by (no page)
-.btn-danger = declared in ops.css, pane-settings-v2.css, shell-pane-v2.css; drawn by jobs-live.html, run-history.html, schools.html, settings.html, users.html; painted where drawn
+.btn-danger = declared in ops.css, pane-settings-v2.css, shell-pane-v2.css; drawn by commissions.html, jobs-live.html, run-history.html, schools.html, settings.html, users.html; painted where drawn
 .field-error = declared in ops.css, pane-alerts-v2.css, pane-evaluations-v2.css, pane-review-admin.css, pane-users-v2.css; drawn by evaluations.html, login.html, problems.html, review.html, setup.html, users.html; painted where drawn
 ```
 
@@ -2876,7 +2896,7 @@ retention horizon refused, a day with no stored reading.
 
 | Check | What it can see that nothing else can |
 |---|---|
-| `node --test scripts/*.test.mjs` | The accessible name every chart derives, that preview state is applied in **both** directions, and that the theme button re-resolves each chart's colours. Runs `scripts/ops-aria-shell.test.mjs` alongside the pane tests. |
+| `node --test --test-concurrency=4 scripts/*.test.mjs` | The accessible name every chart derives, that preview state is applied in **both** directions, and that the theme button re-resolves each chart's colours. Runs `scripts/ops-aria-shell.test.mjs` alongside the pane tests. |
 | `scripts/ops-shell-pane-v2.test.mjs` | That the rail cannot drift from the registry, that a pane is offered exactly the filters it declared and never one more, that a role without access gets a named refusal rather than a blank pane, that the three gates stay mutually exclusive, that a pane flagged `plainHead` draws its title with no line under it while still keeping its question for the tour, and that the v2 formatters still agree with the v1 ones they were ported from. |
 | `scripts/ops-overview-v2.test.mjs` | That every figure's window label comes from the answer, that a block which is not `ready` prints words and never a numeral, that the two apps are never added together, that a day with no stored reading breaks the line instead of joining across it, that the omissions card is drawn from the answer, that a change pill's chevron follows the figure's own sign rather than its tone, that each app keys the same colour in the tile as in the chart legend, that "Most paying in 8 weeks" is drawn only for a count strictly above each of the 56 days before it and for no tie, gap, short or missing series, and that a growth read which fails hides that one tile and nothing else, and that every doorway points at the pane the registry says owns it. |
 | `scripts/ops-registry-filters.test.mjs` | That every filter the registry declares is one the pane behind it can act on — for every pane on the v2 bootstrap, Cloud costs excepted, where only the declaration is held: the value the operator picked either reaches that pane's own read in a field of the same name, or narrows what the page draws, proved from the call the pane recorded and the DOM it wrote rather than from anything a file says about itself. It locks its own coverage as well, so a pane that gains a filter is red here until somebody writes down how that filter is acted on. |
@@ -3145,10 +3165,10 @@ alerting note, not the Custom-range comment, and both `pane-users.js` citations 
 lines short — which is why none of them are typed any more.
 
 ```claims id=source-anchors
-scripts/check-ops-contrast.mjs "NOT COVERED, on purpose — this is the list of exclusions decided, not an" = line 2592
-scripts/check-ops-shell-v2.mjs "What it does NOT measure: an ink that resolves to a real colour but is too" = line 584
+scripts/check-ops-contrast.mjs "NOT COVERED, on purpose — this is the list of exclusions decided, not an" = line 2598
+scripts/check-ops-shell-v2.mjs "What it does NOT measure: an ink that resolves to a real colour but is too" = line 585
 ops/assets/pane-usage.js "`features.coverageNote` carries two facts" = line 1044
-ops/assets/pane-registry.js "Custom is deliberately not offered, for the same reason as Cloud costs" = line 267
+ops/assets/pane-registry.js "Custom is deliberately not offered, for the same reason as Cloud costs" = line 277
 ops/assets/pane-releases.js "The chip carries the share and nothing else" = line 179
 ops/assets/pane-releases-v2.css "The chip holds the share and nothing else" = line 208
 ops/assets/pane-users.js "Health data has no reveal control at all, and no row. Not a disabled" = line 21

@@ -66,12 +66,14 @@ on:
     paths:
       - 'ops/**'
       - 'scripts/check-ops-contrast.mjs'
+      - 'scripts/ops-page-ready.mjs'
       - '.github/workflows/ops-contrast.yml'
   push:
     branches: [main]
     paths:
       - 'ops/**'
       - 'scripts/check-ops-contrast.mjs'
+      - 'scripts/ops-page-ready.mjs'
       - '.github/workflows/ops-contrast.yml'
   workflow_dispatch:
 

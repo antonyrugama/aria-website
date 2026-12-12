@@ -169,16 +169,14 @@ import { fileURLToPath } from 'node:url';
    already share: a literal buildWearableSyncPane result, shifted onto today's
    UTC dates so its thirty freshness columns land where the pane draws them. */
 import { WEARABLE_SYNC, SCHOOL_ROWS, SCHOOLS_LIST } from './ops-api-stub.mjs';
+import { commissionsStub, COMMISSIONS_PROOF } from './ops-commissions-fixture.mjs';
+import { pageReadiness } from './ops-page-ready.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REGISTRY = 'ops/assets/pane-registry.js';
 const WIDTHS = [375, 360, 320];
 const HEIGHT = 812;
 const THEMES = ['dark', 'light'];
-
-/* How long the pane is given to finish its reads and lay itself out. Every
-   pane here is a single read or two against a stub on loopback. */
-const SETTLE_MS = 2500;
 
 /* A floor, and only a floor: it says the pane put something on the page
    rather than nothing. It is not a claim that the pane drew its data — see
@@ -775,6 +773,8 @@ const PROOF = {
      state or a failure card. */
   wearables: [WEARABLE_SYNC.failedRuns[0].runKey, 'Polar is rate-limited.'],
   schools: [`Showing ${SCHOOL_ROWS.length} schools`, SCHOOL_ROWS[0].school.name],
+  /* The payee names and agreement codes only the drawn month prints. */
+  commissions: COMMISSIONS_PROOF,
   users: ['Nothing looked up yet'],
   settings: [ADMINS[0].email, AUDIT[0].reason, INTEGRATIONS.integrations[0].label]
 };
@@ -839,6 +839,9 @@ function stub(pathname, query) {
   if (pathname.startsWith('/api/ops/releases')) return { data: RELEASES };
   /* The schools router answers the bare payload, with no { data } wrapper. */
   if (pathname === '/api/ops/schools') return SCHOOLS_LIST;
+  /* The commissions router answers the bare payload too. */
+  const commissions = commissionsStub(pathname, '', {});
+  if (commissions) return commissions;
   if (pathname.startsWith('/api/ops/seval/admin/reviews/items/')) {
     return { data: {
       ...REVIEW_ITEM,
@@ -925,6 +928,7 @@ function connect(url) {
   const pending = new Map();
   const waiters = [];
   const seen = new Set();
+  const listeners = [];
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id !== undefined) {
@@ -934,12 +938,14 @@ function connect(url) {
       else p.resolve(m.result);
       return;
     }
+    for (const listener of listeners) listener(m);
     seen.add(m.method);
     for (const w of waiters.splice(0)) w(m.method);
   };
   return {
     ready: new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; }),
     close: () => ws.close(),
+    on(listener) { listeners.push(listener); },
     send(method, params = {}) {
       const id = ++nextId;
       ws.send(JSON.stringify({ id, method, params }));
@@ -1157,10 +1163,11 @@ try {
     const target = targets.find((tab) => tab.id === targetId);
     if (!target) throw new Error(`Chrome did not expose the ${theme} narrow sweep target`);
     const cdp = connect(target.webSocketDebuggerUrl);
-    tabs.push({ cdp, theme });
     await cdp.ready;
     await cdp.send('Page.enable');
     await cdp.send('Runtime.enable');
+    const waitForPage = await pageReadiness(cdp);
+    tabs.push({ cdp, theme, waitForPage });
     await cdp.send('Emulation.setEmulatedMedia', {
       features: [{ name: 'prefers-color-scheme', value: theme }]
     });
@@ -1186,12 +1193,11 @@ try {
       // Keep both tabs on the same pane because the stub's Usage answer depends on it.
       measuring = page.key;
 
-      const readings = await Promise.all(tabs.map(async ({ cdp, theme }) => {
+      const readings = await Promise.all(tabs.map(async ({ cdp, theme, waitForPage }) => {
         cdp.reset();
         await cdp.send('Page.navigate', { url: origin + page.url });
         await cdp.once('Page.loadEventFired');
-        // The reference controller draws synchronously and makes no API reads.
-        if (!reference) await new Promise((r) => setTimeout(r, SETTLE_MS));
+        await waitForPage();
 
         const evaluated = await cdp.send('Runtime.evaluate', {
           expression: probeFor(reference ? page.markers : PROOF[page.key]), returnByValue: true

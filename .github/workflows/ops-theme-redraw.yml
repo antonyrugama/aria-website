@@ -36,6 +36,7 @@ on:
     paths:
       - 'ops/**'
       - 'scripts/check-ops-theme-redraw.mjs'
+      - 'scripts/ops-page-ready.mjs'
       - 'scripts/ops-api-stub.mjs'
       - 'scripts/ops-spend-fixture.mjs'
       - '.github/workflows/ops-theme-redraw.yml'
@@ -44,6 +45,7 @@ on:
     paths:
       - 'ops/**'
       - 'scripts/check-ops-theme-redraw.mjs'
+      - 'scripts/ops-page-ready.mjs'
       - 'scripts/ops-api-stub.mjs'
       - 'scripts/ops-spend-fixture.mjs'
       - '.github/workflows/ops-theme-redraw.yml'

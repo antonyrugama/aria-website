@@ -50,6 +50,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { stub, MODERATION_REPORTS } from './ops-api-stub.mjs';
+import { pageReadiness } from './ops-page-ready.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -70,6 +71,7 @@ const PANES = [
   { pane: 'analytics', url: '/ops/analytics.html', title: 'Growth' },
   { pane: 'usage', url: '/ops/usage.html', title: 'Usage detail' },
   { pane: 'schools', url: '/ops/schools.html', title: 'Schools' },
+  { pane: 'commissions', url: '/ops/commissions.html', title: 'Coach commissions' },
   { pane: 'spend', url: '/ops/spend.html', title: 'Money' },
   { pane: 'delivery', url: '/ops/delivery.html', title: 'Delivery' },
   { pane: 'review', url: '/ops/review.html', title: 'Human review' },
@@ -158,6 +160,7 @@ function connect(url) {
   const pending = new Map();
   const waiters = [];
   const seen = new Set();
+  const listeners = [];
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id !== undefined) {
@@ -167,12 +170,14 @@ function connect(url) {
       else p.resolve(m.result);
       return;
     }
+    for (const listener of listeners) listener(m);
     seen.add(m.method);
     for (const w of waiters.splice(0)) w(m.method);
   };
   return {
     ready: new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; }),
     close: () => ws.close(),
+    on(listener) { listeners.push(listener); },
     send(method, params = {}) {
       const id = ++nextId;
       ws.send(JSON.stringify({ id, method, params }));
@@ -212,6 +217,7 @@ await cdp.ready;
 await cdp.send('Page.enable');
 await cdp.send('Runtime.enable');
 await cdp.send('DOM.enable');
+const waitForPage = await pageReadiness(cdp);
 
 let cleaned = false;
 function cleanup() {
@@ -253,7 +259,7 @@ async function load(url, viewport) {
   cdp.reset();
   await cdp.send('Page.navigate', { url: base + url });
   await cdp.once('Page.loadEventFired');
-  await new Promise((r) => setTimeout(r, 600));
+  await waitForPage();
 }
 
 /* Real key events. `Input.dispatchKeyEvent` goes through the browser's own

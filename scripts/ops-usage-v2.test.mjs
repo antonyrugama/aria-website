@@ -3058,7 +3058,13 @@ async function launchPainter(opened, unwind) {
   let gone = false;
   browser.on('exit', () => { gone = true; });
   let port = null;
-  for (let i = 0; i < 300 && port === null && !gone; i += 1) {
+  /* The silent-browser cleanup probe takes this same timeout path with fewer
+     identical polls; normal Chrome launches keep the full 30-second budget. */
+  const tries = Number(process.env.OPS_PAINT_STARTUP_TRIES || 300);
+  if (!Number.isInteger(tries) || tries < 1 || tries > 300) {
+    throw new Error('OPS_PAINT_STARTUP_TRIES must be an integer from 1 to 300');
+  }
+  for (let i = 0; i < tries && port === null && !gone; i += 1) {
     await new Promise((r) => setTimeout(r, 100));
     try { port = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]; } catch (e) { /* not yet */ }
   }

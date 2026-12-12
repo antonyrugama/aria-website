@@ -28,12 +28,14 @@ on:
     paths:
       - 'ops/**'
       - 'scripts/check-ops-shell-v2.mjs'
+      - 'scripts/ops-page-ready.mjs'
       - '.github/workflows/ops-shell-v2.yml'
   push:
     branches: [main]
     paths:
       - 'ops/**'
       - 'scripts/check-ops-shell-v2.mjs'
+      - 'scripts/ops-page-ready.mjs'
       - '.github/workflows/ops-shell-v2.yml'
   workflow_dispatch:
 

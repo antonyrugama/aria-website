@@ -34,6 +34,7 @@ import pathJobs from 'node:path';
 import { fileURLToPath as fileURLToPathJobs } from 'node:url';
 
 import { payload as costsPayload } from './ops-spend-fixture.mjs';
+import { commissionsStub, COMMISSIONS_PROOF } from './ops-commissions-fixture.mjs';
 
 /* One reading of the live queue, for Happening now. Stadiora/Aria#5562 moved
    that pane off the alerting record and onto GET /api/ops/jobs, so its markers
@@ -1390,6 +1391,8 @@ const PROOF = {
      failure states. */
   wearables: [WEARABLE_SYNC.failedRuns[0].runKey, 'Polar is rate-limited.'],
   schools: [`Showing ${SCHOOL_ROWS.length} schools`, SCHOOL_ROWS[0].school.name],
+  /* The names and agreement codes only the drawn month prints. */
+  commissions: COMMISSIONS_PROOF,
   settings: [
     ADMINS[0].email,
     AUDIT[0].reason,
@@ -1567,6 +1570,9 @@ function stub(pathname, search, options = {}) {
     }
     return { data: scene.detail || USER_DETAIL };
   }
+  /* The commissions router answers the bare payload, with no { data } wrapper. */
+  const commissions = commissionsStub(pathname, search, options);
+  if (commissions) return commissions;
   if (pathname === '/api/ops/schools') return SCHOOLS_LIST;
   const schoolMatch = /^\/api\/ops\/schools\/(\d+)$/.exec(pathname);
   if (schoolMatch) {

@@ -13,20 +13,20 @@ colour. This is traversal.
 
 | | |
 |---|---|
-| Panes walked | 16, at desktop 1440×900 and 375px 375×812 — **32 walks** |
-| Tab stops recorded | 733 |
-| Interactive controls found | 667 |
+| Panes walked | 17, at desktop 1440×900 and 375px 375×812 — **34 walks** |
+| Tab stops recorded | 787 |
+| Interactive controls found | 717 |
 | Controls never reached by Tab | **0** |
 | Focus traps | **0** |
-| Walks whose Shift+Tab exactly retraces Tab | 32/32, **669 stops retraced** over 687 Shift+Tab presses |
+| Walks whose Shift+Tab exactly retraces Tab | 34/34, **719 stops retraced** over 737 Shift+Tab presses |
 | Walks that made no Shift+Tab press at all (scored neither way) | **0** |
-| Walks where the retrace's forward leg landed where the first walk said it would | 32/32 |
+| Walks where the retrace's forward leg landed where the first walk said it would | 34/34 |
 | Stops that jump backwards in reading order | **0** |
-| Walks where the skip link is the first stop | 32/32 |
-| Walks where it lands on `main#content` | 32/32 |
-| Walks where focus survives the theme re-render | 32/32 |
+| Walks where the skip link is the first stop | 34/34 |
+| Walks where it lands on `main#content` | 34/34 |
+| Walks where focus survives the theme re-render | 34/34 |
 | Community safety populated/decided probes | 2, 6 reports checked as literal text; 29 post-decision controls reached through the final control; focus returned to enabled Refresh |
-| `aria-label` attributes missing their visible text (WCAG 2.5.3) | 0 |
+| `aria-label` attributes missing their visible text (WCAG 2.5.3) | 1 |
 | Duplicate `id` attributes | 0 |
 | Modal dialogs probed | 2, 2 clean on all six properties |
 | **Scroll containers never declared focusable** | **0** |
@@ -34,18 +34,24 @@ colour. This is traversal.
 
 ## Findings
 
-_None._
+### F1. Accessible name does not contain the visible label (WCAG 2.5.3)
+
+`tbody > tr > td > div.cm-acts > button.btn.btn-sm` reads "Reject…" and is named "Reject Costa Sprint Collective".
+
+Seen on: commissions/desktop, commissions/375px (measured on commissions/desktop).
+
+**Not filed.**
 
 ## What is clean, and how that is known
 
-- **No focus traps.** 32 walks, 733 stops, 0 traps. A control is called a trap only after **12** consecutive Tab presses leave `document.activeElement` unchanged — twice the widest composite input Chrome ships, which is the 6-field `datetime-local`.
-- **Nothing unreachable.** 667 enabled, visible, interactive controls; 0 were not reached by Tab.
-- **34 stops landed on something this tool does not call interactive.** **32 of 32 walks completed.** Wrapping to the first stop and leaving the document are both successful endings. Chrome timing determines the split, so it is printed only in run diagnostics. A full sweep refuses to report if any walk hits the press limit.
-- **Tab order is reading order** on all 32 walks: 0 stops out of DOM order, where a stop is out of order if its element precedes the previous stop's element in document order.
-- **Shift+Tab is the exact inverse of Tab** on 32 of 32 walks, over the WHOLE walk rather than a prefix of it: 669 stops retraced against 733 forward stops, which took 687 presses because a composite input consumes several. 0 walks made no press and are counted on neither side.
-- **The skip link works.** It is the first stop on 32/32 walks and Enter lands focus on `main#content` on 32/32.
-- **Focus survives a re-render** on 32/32 walks: the theme toggle rebuilds the pane and focus stays on the button that did it.
-- **No duplicate ids** (0), and **no `aria-label` that drops its visible text** (0). That is the attribute, not the computed accessible name — see NOT COVERED.
+- **No focus traps.** 34 walks, 787 stops, 0 traps. A control is called a trap only after **12** consecutive Tab presses leave `document.activeElement` unchanged — twice the widest composite input Chrome ships, which is the 6-field `datetime-local`.
+- **Nothing unreachable.** 717 enabled, visible, interactive controls; 0 were not reached by Tab.
+- **36 stops landed on something this tool does not call interactive.** **34 of 34 walks completed.** Wrapping to the first stop and leaving the document are both successful endings. Chrome timing determines the split, so it is printed only in run diagnostics. A full sweep refuses to report if any walk hits the press limit.
+- **Tab order is reading order** on all 34 walks: 0 stops out of DOM order, where a stop is out of order if its element precedes the previous stop's element in document order.
+- **Shift+Tab is the exact inverse of Tab** on 34 of 34 walks, over the WHOLE walk rather than a prefix of it: 719 stops retraced against 787 forward stops, which took 737 presses because a composite input consumes several. 0 walks made no press and are counted on neither side.
+- **The skip link works.** It is the first stop on 34/34 walks and Enter lands focus on `main#content` on 34/34.
+- **Focus survives a re-render** on 34/34 walks: the theme toggle rebuilds the pane and focus stays on the button that did it.
+- **No duplicate ids** (0), and **no `aria-label` that drops its visible text** (1). That is the attribute, not the computed accessible name — see NOT COVERED.
 
 ### The modal dialog
 
@@ -142,8 +148,8 @@ produced plausible output that a reader would have believed.
   Scoring it on the match would have been a coin flip with a decimal point. It is scored on
   the press count, which was 3 in six unmutated runs across both shapes and 4 without the fix.
 
-The mutation battery keeps the historical fixes and the instrument rules named in its
-generated table under test. Some clean rows are only live measurements. Rows with no
-executed killing experiment at all are named under NOT COVERED; the table remains the exact
-coverage record for everything else.
+The mutation battery exercises the finding kinds above and the instrument rules named
+in its generated table. Some clean rows are only live measurements. Rows with no executed
+killing experiment at all are named under NOT COVERED; the table remains the exact coverage
+record for everything else.
 
