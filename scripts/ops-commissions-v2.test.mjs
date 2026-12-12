@@ -457,7 +457,7 @@ test('After a conflict and a good reload a new Reject carries the versions of th
   });
   buttonLabelled(view.content, 'Reject ' + COSTA).dispatch('click');
   view.doc.getElementById('commissionsRejectNote').value = 'Counted again under the March plan.';
-  buttons(dialogOf(view)).find((b) => /^Reject \d+ accruals$/.test(allText(b))).dispatch('click');
+  buttons(dialogOf(view)).find((b) => /^Reject \d+ accruals/.test(allText(b))).dispatch('click');
   await settle();
   assert.equal(writes(view).length, 1);
   assert.deepEqual(plain(writes(view)[0].body.accruals.map((a) => a.expectedVersion)), [1, 1, 1, 1, 1]);
@@ -466,11 +466,11 @@ test('After a conflict and a good reload a new Reject carries the versions of th
   if (again) {
     // A dialog still open after the reload must hold the reloaded versions.
     view.doc.getElementById('commissionsRejectNote').value = 'Counted again under the March plan.';
-    buttons(again).find((b) => /^Reject \d+ accruals$/.test(allText(b))).dispatch('click');
+    buttons(again).find((b) => /^Reject \d+ accruals/.test(allText(b))).dispatch('click');
   } else {
     buttonLabelled(view.content, 'Reject ' + COSTA).dispatch('click');
     view.doc.getElementById('commissionsRejectNote').value = 'Counted again under the March plan.';
-    buttons(dialogOf(view)).find((b) => /^Reject \d+ accruals$/.test(allText(b))).dispatch('click');
+    buttons(dialogOf(view)).find((b) => /^Reject \d+ accruals/.test(allText(b))).dispatch('click');
   }
   await settle();
   assert.equal(writes(view).length, 2, 'no second reject went out');
