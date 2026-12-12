@@ -44,6 +44,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { pageReadiness } from './ops-page-ready.mjs';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -734,12 +735,14 @@ async function setTheme(theme, media) {
   });
 }
 
-async function load(url, { settle = 1200 } = {}) {
+let waitForPage;
+async function load(url, { settle } = {}) {
   problems = [];
   cdp.reset();
   await cdp.send('Page.navigate', { url });
   await cdp.once('Page.loadEventFired');
-  await new Promise((r) => setTimeout(r, settle));
+  if (settle !== undefined) await new Promise((r) => setTimeout(r, settle));
+  else await waitForPage();
 }
 
 async function evaluate(expression) {
@@ -758,6 +761,7 @@ try {
 
   await cdp.send('Page.enable');
   await cdp.send('Runtime.enable');
+  waitForPage = await pageReadiness(cdp);
   await cdp.send('Log.enable');
   await cdp.send('Network.enable');
 
@@ -1134,7 +1138,7 @@ try {
   for (const theme of THEMES) {
     await setTheme(theme);
     for (const pane of PANES) {
-      await load(origin + pane, { settle: 1500 });
+      await load(origin + pane);
       const rendered = await evaluate(
         '(() => JSON.stringify({ body: document.body.children.length, ' +
         'text: document.body.innerText.trim().length }))()');

@@ -108,6 +108,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert';
 import { spawn } from 'node:child_process';
+import { pageReadiness } from './ops-page-ready.mjs';
 import { fileURLToPath } from 'node:url';
 import { PROOF, SUMMARY, JOBS, USAGE_WEEK, stub } from './ops-api-stub.mjs';
 
@@ -776,16 +777,14 @@ async function setTheme(theme) {
   });
 }
 
-/* How long a pane is given to finish its reads and draw. Every pane here is a
-   read or two against a stub on loopback. */
-const SETTLE_MS = 2500;
+let waitForPage;
 
 async function load(url) {
   problems = [];
   cdp.reset();
   await cdp.send('Page.navigate', { url });
   await cdp.once('Page.loadEventFired');
-  await new Promise((r) => setTimeout(r, SETTLE_MS));
+  await waitForPage();
 }
 
 async function evaluate(expression) {
@@ -977,6 +976,7 @@ try {
 
   await cdp.send('Page.enable');
   await cdp.send('Runtime.enable');
+  waitForPage = await pageReadiness(cdp);
   await cdp.send('Log.enable');
 
   cdp.on((m) => {

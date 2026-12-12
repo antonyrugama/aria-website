@@ -8,6 +8,7 @@ on:
   pull_request:
     paths:
       - 'scripts/ops-keyboard-walk*.mjs'
+      - 'scripts/ops-page-ready.mjs'
       - 'scripts/ops-api-stub.mjs'
       - 'scripts/ops-spend-fixture.mjs'
       - 'ops/**'

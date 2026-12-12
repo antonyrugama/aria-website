@@ -62,6 +62,7 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { stub } from './ops-api-stub.mjs';
 import { usagePayload } from './ops-tour-harness.mjs';
+import { pageReadiness } from './ops-page-ready.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REGISTRY = 'ops/assets/pane-registry.js';
@@ -72,10 +73,6 @@ const WIDTHS = [
   { name: 'narrow', width: 375, height: 812, mobile: true },
 ];
 
-/* How long a pane is given after its ready gate to finish its reads and lay
-   itself out, as scripts/check-ops-narrow-overflow.mjs gives it. Every read
-   is against the stub on loopback. */
-const SETTLE_MS = 2500;
 /* After the tour scrolls its anchor into view, or the menu opens, before
    the picture is taken. Motion is already forced off by the launch flags. */
 const PAINT_MS = 400;
@@ -152,7 +149,9 @@ function connect(url) {
     const socket = new WebSocket(url);
     let next = 1;
     const waiting = new Map();
+    const listeners = [];
     socket.onopen = () => resolve({
+      on(listener) { listeners.push(listener); },
       send(method, params) {
         const id = next++;
         socket.send(JSON.stringify({ id, method, params: params || {} }));
@@ -163,6 +162,10 @@ function connect(url) {
     socket.onerror = reject;
     socket.onmessage = (event) => {
       const msg = JSON.parse(event.data);
+      if (!msg.id) {
+        for (const listener of listeners) listener(msg);
+        return;
+      }
       if (!msg.id || !waiting.has(msg.id)) return;
       const { ok, no } = waiting.get(msg.id);
       waiting.delete(msg.id);
@@ -285,7 +288,8 @@ async function inTab(chrome, work) {
   try {
     await tab.send('Page.enable');
     await tab.send('Runtime.enable');
-    return await work(tab);
+    const waitForPage = await pageReadiness(tab);
+    return await work(tab, waitForPage);
   } finally {
     tab.close();
     await browser.send('Target.closeTarget', { targetId }).catch(() => {});
@@ -304,7 +308,7 @@ async function inTab(chrome, work) {
    page runs: storage is shared across tabs, and a guide left open by the
    previous picture would otherwise reopen itself on load and the entry point
    would never be pressed. */
-async function loadPane(tab, origin, pane, theme, size) {
+async function loadPane(tab, origin, pane, theme, size, waitForPage) {
   await tab.send('Emulation.setDeviceMetricsOverride', {
     width: size.width, height: size.height, deviceScaleFactor: 1, mobile: size.mobile,
   });
@@ -336,8 +340,7 @@ async function loadPane(tab, origin, pane, theme, size) {
     const where = await evaluate(tab, 'location.pathname').catch(() => '(unreadable)');
     throw new Error(`the "About this page" entry never appeared in the avatar menu (page ${where})`);
   }
-  await sleep(SETTLE_MS);
-  await evaluate(tab, 'document.fonts ? document.fonts.ready.then(() => true) : true');
+  await waitForPage();
 
   const seen = await evaluate(tab, `({
     pane: document.body.getAttribute('data-pane'),
@@ -471,8 +474,8 @@ function assertFrame(state, where) {
 
 /* One pane, one theme, one width: open the guide from its entry point and
    photograph every step. Returns one record per picture. */
-async function renderPane(tab, origin, pane, theme, size, base) {
-  await loadPane(tab, origin, pane, theme, size);
+async function renderPane(tab, origin, pane, theme, size, base, waitForPage) {
+  await loadPane(tab, origin, pane, theme, size, waitForPage);
 
   const declared = await evaluate(tab,
     `window.OpsTour ? window.OpsTour.stepsFor(${JSON.stringify(pane.key)}).length : 0`);
@@ -510,8 +513,8 @@ async function renderPane(tab, origin, pane, theme, size, base) {
 /* The whole-dashboard tour, opened from the avatar menu's "Take the tour"
    entry on the pane it starts from. The menu closes itself when the entry is
    pressed, and the dialog takes focus. */
-async function renderTourMode(tab, origin, pane, theme, size, file) {
-  await loadPane(tab, origin, pane, theme, size);
+async function renderTourMode(tab, origin, pane, theme, size, file, waitForPage) {
+  await loadPane(tab, origin, pane, theme, size, waitForPage);
   await openAccountMenu(tab);
   await pointerClick(tab, '.tour-rail .tour-start');
   const opened = await waitFor(tab, `(() => {
@@ -528,8 +531,8 @@ async function renderTourMode(tab, origin, pane, theme, size, file) {
 
 /* The avatar menu's "Take the tour" block, on the first registry pane, with the
    menu open as a person opens it. */
-async function renderRail(tab, origin, pane, theme, size, file) {
-  await loadPane(tab, origin, pane, theme, size);
+async function renderRail(tab, origin, pane, theme, size, file, waitForPage) {
+  await loadPane(tab, origin, pane, theme, size, waitForPage);
   await openAccountMenu(tab);
 
   const found = await evaluate(tab, `(() => {
@@ -591,7 +594,7 @@ async function one(pane, theme, size, file, render) {
   attempted += 1;
   try {
     const shots = await withTimeout(
-      inTab(chrome, (tab) => render(tab, origin, pane, theme, size, file)),
+      inTab(chrome, (tab, waitForPage) => render(tab, origin, pane, theme, size, file, waitForPage)),
       CAPTURE_TIMEOUT_MS, where);
     for (const shot of shots) {
       rows.push({ file: shot.file, pane, theme, size, step: shot.step, error: null });

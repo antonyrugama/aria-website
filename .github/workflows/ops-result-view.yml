@@ -24,6 +24,7 @@ on:
     paths:
       - 'ops/**'
       - 'scripts/check-ops-result-view.mjs'
+      - 'scripts/ops-page-ready.mjs'
       - 'scripts/ops-result-view-geometry.test.mjs'
       - 'scripts/ops-result-view-selectors.test.mjs'
       - '.github/workflows/ops-result-view.yml'
@@ -32,6 +33,7 @@ on:
     paths:
       - 'ops/**'
       - 'scripts/check-ops-result-view.mjs'
+      - 'scripts/ops-page-ready.mjs'
       - 'scripts/ops-result-view-geometry.test.mjs'
       - 'scripts/ops-result-view-selectors.test.mjs'
       - '.github/workflows/ops-result-view.yml'

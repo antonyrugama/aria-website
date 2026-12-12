@@ -66,6 +66,15 @@ boundary or automatically focusable evidence scroll boxes whose overflow depends
 on the host's fallback font; the raw stops remain in `KBD_JSON` evidence.
 Regenerate that audit with `node scripts/ops-keyboard-walk.mjs`, as CI does.
 
+Browser sweeps share `scripts/ops-page-ready.mjs`: after the new document loads,
+wait for reads to finish, fonts to load and the DOM to stay unchanged for 200 ms
+(30-second failure ceiling), rather than sleeping at every pane. Existing pane,
+state, population and result assertions still decide whether the right content
+was measured. This does not wait for work scheduled after that quiet window.
+Focus-paint sampling, tour-step paint delays and the pre-script shell experiments
+keep their existing timing. The painter cleanup test shortens only its synthetic
+silent-browser startup poll count; real Chrome still gets 30 seconds to start.
+
 Private evidence downloads use `OpsSession.call(path, { responseType: 'blob' })`
 and a short-lived object URL. Successful binary responses bypass string masking;
 errors still follow the normal authentication and error path. Evidence is not
@@ -3154,8 +3163,8 @@ alerting note, not the Custom-range comment, and both `pane-users.js` citations 
 lines short — which is why none of them are typed any more.
 
 ```claims id=source-anchors
-scripts/check-ops-contrast.mjs "NOT COVERED, on purpose — this is the list of exclusions decided, not an" = line 2592
-scripts/check-ops-shell-v2.mjs "What it does NOT measure: an ink that resolves to a real colour but is too" = line 584
+scripts/check-ops-contrast.mjs "NOT COVERED, on purpose — this is the list of exclusions decided, not an" = line 2598
+scripts/check-ops-shell-v2.mjs "What it does NOT measure: an ink that resolves to a real colour but is too" = line 585
 ops/assets/pane-usage.js "`features.coverageNote` carries two facts" = line 1044
 ops/assets/pane-registry.js "Custom is deliberately not offered, for the same reason as Cloud costs" = line 277
 ops/assets/pane-releases.js "The chip carries the share and nothing else" = line 179

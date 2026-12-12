@@ -218,6 +218,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { pageReadiness } from './ops-page-ready.mjs';
 import { fileURLToPath } from 'node:url';
 /* The wearable sync reading, which the pane's own suite and the shared stub
    already share: a literal buildWearableSyncPane result, shifted onto today's
@@ -234,7 +235,6 @@ const THEMES = ['dark', 'light'];
 /* How long a pane is given to finish its boot read and lay itself out, and
    how long a driven step is given to answer. Every read here is one hop to a
    stub on loopback. */
-const SETTLE_MS = 2200;
 const STEP_MS = 900;
 
 /* A floor, and only a floor: it says the pane put something on the page. The
@@ -1560,6 +1560,7 @@ function connect(url) {
   const pending = new Map();
   const waiters = [];
   const seen = new Set();
+  const listeners = [];
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id !== undefined) {
@@ -1569,12 +1570,14 @@ function connect(url) {
       else p.resolve(m.result);
       return;
     }
+    for (const listener of listeners) listener(m);
     seen.add(m.method);
     for (const w of waiters.splice(0)) w(m.method);
   };
   return {
     ready: new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; }),
     close: () => ws.close(),
+    on(listener) { listeners.push(listener); },
     send(method, params = {}) {
       const id = ++nextId;
       ws.send(JSON.stringify({ id, method, params }));
@@ -2335,6 +2338,7 @@ try {
 
   await cdp.send('Page.enable');
   await cdp.send('Runtime.enable');
+  const waitForPage = await pageReadiness(cdp);
   await cdp.send('Emulation.setDeviceMetricsOverride', {
     width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false
   });
@@ -2362,7 +2366,7 @@ try {
       cdp.reset();
       await cdp.send('Page.navigate', { url: origin + page.url });
       await cdp.once('Page.loadEventFired');
-      await new Promise((r) => setTimeout(r, SETTLE_MS));
+      await waitForPage();
 
       let drove = 'its own read';
       if (DRIVE[page.key]) {

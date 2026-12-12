@@ -31,6 +31,7 @@ on:
   pull_request:
     paths:
       - 'scripts/render-ops-tour.mjs'
+      - 'scripts/ops-page-ready.mjs'
       - '.github/workflows/ops-tour-render.yml'
 
 permissions:

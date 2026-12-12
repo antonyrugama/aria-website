@@ -86,6 +86,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { spawn } from 'node:child_process';
+import { pageReadiness } from './ops-page-ready.mjs';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -369,6 +370,7 @@ function connect(url) {
   const pending = new Map();
   const waiters = [];
   const seen = new Set();
+  const listeners = [];
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id !== undefined) {
@@ -378,12 +380,14 @@ function connect(url) {
       else p.resolve(m.result);
       return;
     }
+    for (const listener of listeners) listener(m);
     seen.add(m.method);
     for (const w of waiters.splice(0)) w(m.method);
   };
   return {
     ready: new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; }),
     close: () => ws.close(),
+    on(listener) { listeners.push(listener); },
     send(method, params = {}) {
       const id = ++nextId;
       ws.send(JSON.stringify({ id, method, params }));
@@ -1324,11 +1328,13 @@ async function setTheme(theme) {
   });
 }
 
-async function load(url, { settle = 900 } = {}) {
+let waitForPage;
+async function load(url, { settle } = {}) {
   cdp.reset();
   await cdp.send('Page.navigate', { url });
   await cdp.once('Page.loadEventFired');
-  await new Promise((r) => setTimeout(r, settle));
+  if (settle !== undefined) await new Promise((r) => setTimeout(r, settle));
+  else await waitForPage();
 }
 
 /* Every walk in this file — COLLECT, GENERATED_TEXT, PLATE_HOLDS — is a
@@ -3813,6 +3819,7 @@ try {
 
   await cdp.send('Page.enable');
   await cdp.send('Runtime.enable');
+  waitForPage = await pageReadiness(cdp);
   await cdp.send('Emulation.setDeviceMetricsOverride', {
     width: VIEWPORT.width, height: VIEWPORT.height, deviceScaleFactor: 1, mobile: false
   });
