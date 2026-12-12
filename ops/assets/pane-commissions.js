@@ -639,7 +639,8 @@
       st.busy = { kind: 'refresh' };
       st.notice = null;
       redrawPending();
-      return loadPeriod(st.period).then(function () {
+      return loadPeriod(st.period).then(function (applied) {
+        if (applied === false) return false;
         st.notice = null;
         return true;
       }, function () {
@@ -747,6 +748,7 @@
         goLabel: 'Reject ' + plural(n, 'accrual', 'accruals'), danger: true,
         focus: function () { return reasonSel.querySelector('select'); },
         onGo: function (api) {
+          if (actionsLocked()) return;
           var trimmed = note.value.trim();
           if (trimmed.length < NOTE_MIN) {
             api.alert('Write at least ' + NOTE_MIN + ' characters about what you found.');
@@ -763,12 +765,15 @@
           }, function (err) {
             api.busy(false);
             var s = statusOf(err);
+            /* A conflict means the accrual versions this dialog holds are old: Reject stays off until the list is read again. */
+            if (s === 409) api.go.disabled = true;
             api.alert(s === 409 ? 'Someone decided some of these first. Nothing changed. Close this and try again.'
               : s === 403 ? 'Your role can\u2019t decide commissions. Nothing changed.' : 'Couldn\u2019t reject. Nothing changed.');
             if (s === 409) {
               refreshList().then(function (ok) {
                 redrawPending();
-                if (!ok) api.alert('Someone decided some of these first. Couldn\u2019t refresh the list. Close this and reload it.');
+                if (ok) api.go.disabled = false;
+                else api.alert('Someone decided some of these first. Couldn\u2019t refresh the list. Close this and reload it.');
               });
             }
           });
@@ -1276,7 +1281,7 @@
       var seq = ++st.seq;
       var stale = st.periodData;
       setLoading();
-      loadAgreements().catch(function () { return null; }).then(function () { return loadPeriod(period); }).then(function (applied) {
+      loadAgreements().catch(function () { return null; }).then(function () { return seq === st.seq ? loadPeriod(period) : false; }).then(function (applied) {
         if (seq !== st.seq || applied === false) return;
         st.notice = null;
         drawPending();

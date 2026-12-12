@@ -23,7 +23,10 @@
      - Reject N selected, its dialog and its request describe one group's
        accruals, and the group bar adds the accruals Approve sends;
      - after a conflict whose reload fails the list is stale and locked, and a
-       month answer that lands after a newer one was asked for is dropped;
+       month answer that lands after a newer one was asked for is dropped, and
+       a late agreements answer starts no read of a month already left;
+     - after a conflict the open Reject dialog stays off until the list is read
+       again, and for good if that read fails;
      - the Who filter gains the people the audit read returns;
      - the drill-down has a Coach column when any accrual names a coach, and
        none when no accrual does;
@@ -336,6 +339,102 @@ test('A month answer that arrives after a newer month was asked for does not ove
   assert.match(allText(view.content), new RegExp(COSTA));
 });
 const monthOf = (key) => ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][Number(key.slice(5)) - 1];
+const monthBefore = (key) => {
+  const [y, m] = key.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
+};
+const periodGets = (view, month) => view.calls.filter((c) => c.method === 'GET' && c.endpoint === `/api/ops/commissions/periods/${month}`);
+
+test('A late agreements answer does not start a read of a month the operator already left, and a superseded reload is not called current', async () => {
+  const OLDEST = monthBefore(EARLIER);
+  const agreementsHeld = [];
+  let holdAgreements = false;
+  const view = await boot({
+    answer: (endpoint) => {
+      if (holdAgreements && endpoint === '/api/ops/commissions/agreements' && !agreementsHeld.length) return new Promise((resolve) => agreementsHeld.push(resolve));
+      return undefined;
+    },
+  });
+  const pickPeriod = async (month) => {
+    const select = view.doc.getElementById('commissionsPeriod');
+    select.value = month;
+    select.dispatch('change');
+    await settle();
+  };
+  holdAgreements = true;
+  await pickPeriod(EARLIER);
+  await pickPeriod(OLDEST);
+  assert.equal(periodGets(view, OLDEST).length, 1, 'the month on screen was not read');
+  agreementsHeld[0]({ agreements: [], mode: 'pilot', pilot: null });
+  await settle();
+  assert.equal(periodGets(view, EARLIER).length, 0, 'a late agreements answer read a month the operator had left');
+  assert.match(allText(view.content), new RegExp(monthOf(OLDEST) + ' \\d{4} close'));
+
+  // A reload that a newer month read has overtaken must not report the list as current.
+  const reads = [];
+  let armed = false;
+  const conflict = await boot({
+    answer: (endpoint, o) => {
+      if (o.method === 'POST') throw apiError(409, 'accrual_version_conflict');
+      if (armed && endpoint === `/api/ops/commissions/periods/${PERIOD}`) return new Promise((resolve) => reads.push(resolve));
+      return undefined;
+    },
+  });
+  armed = true;
+  buttonLabelled(conflict.content, 'Approve ' + COSTA).dispatch('click');
+  await settle();
+  assert.equal(reads.length, 1, 'the conflict did not read the month again');
+  const select = conflict.doc.getElementById('commissionsPeriod');
+  select.value = EARLIER;
+  select.dispatch('change');
+  await settle();
+  reads[0](plain(PERIOD_VIEW));
+  await settle();
+  assert.doesNotMatch(allText(conflict.body), /up to date/, 'an overtaken reload was called current');
+});
+
+test('After a conflict the open Reject dialog cannot send again until the list is read again, and not at all if that read fails', async () => {
+  const run = async (reloadFails) => {
+    const reload = [];
+    let armed = false;
+    const view = await boot({
+      answer: (endpoint, o) => {
+        if (o.method === 'POST') throw apiError(409, 'accrual_version_conflict');
+        if (armed && endpoint === `/api/ops/commissions/periods/${PERIOD}`) return new Promise((resolve, reject) => reload.push({ resolve, reject }));
+        return undefined;
+      },
+    });
+    buttonLabelled(view.content, 'Reject ' + COSTA).dispatch('click');
+    const box = dialogOf(view);
+    const go = buttons(box).find((b) => /^Reject \d+ accruals$/.test(allText(b)));
+    view.doc.getElementById('commissionsRejectNote').value = 'Counted again under the March plan.';
+    armed = true;
+    go.dispatch('click');
+    await settle();
+    assert.equal(writes(view).length, 1);
+    assert.equal(reload.length, 1, 'the conflict did not read the month again');
+    assert.equal(go.disabled, true, 'Reject was offered again while the list was being read');
+    assert.equal(buttons(box).find((b) => allText(b) === 'Cancel').disabled, false, 'the dialog could not be closed');
+    go.dispatch('click');
+    assert.equal(writes(view).length, 1, 'a second reject went out with the old versions');
+
+    if (reloadFails) reload[0].reject(apiError(500, 'boom'));
+    else reload[0].resolve(plain(PERIOD_VIEW));
+    await settle();
+    if (reloadFails) {
+      assert.match(allText(box), /Couldn.t refresh the list/, 'the dialog did not show the failed reload');
+      assert.equal(go.disabled, true, 'Reject was offered on a list known to be old');
+      // Even if the button were switched back on, the stale list still refuses the write.
+      go.disabled = false;
+      go.dispatch('click');
+      assert.equal(writes(view).length, 1, 'a second reject went out on a stale list');
+    } else {
+      assert.equal(go.disabled, false, 'Reject stayed off after the list was read again');
+    }
+  };
+  await run(false);
+  await run(true);
+});
 
 /* ---------------------------------------------------------------- money */
 
