@@ -111,7 +111,7 @@
 /* decided rows: quiet */
 .cm-dec { display: grid; grid-template-columns: minmax(0, 1.3fr) auto minmax(0, 1.7fr); gap: 20px; align-items: start; padding: 13px 16px; border-top: 1px solid var(--line); font-size: 14px; }
 .cm-dec:first-child { border-top: 0; }
-.cm-why-r2 { color: var(--ink-2); font-size: 13px; margin-top: 6px; }
+.cm-why-r2 { color: var(--ink-2); font-size: 13px; margin-top: 6px; overflow-wrap: anywhere; }
 .cm-dec-st { display: flex; flex-direction: column; align-items: flex-start; }
 .cm-dec-st .pill { white-space: nowrap; }
 .cm-prose { display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.55; }
@@ -192,9 +192,12 @@
 .cm-diff-v .old { font-size: 26px; color: var(--ink-3); text-decoration: line-through; text-decoration-thickness: 1.5px; }
 .cm-diff-v .new { font-size: 36px; font-weight: 520; }
 .cm-arr { width: 22px; height: 22px; color: var(--ink-3); align-self: center; transform: rotate(-90deg); }
-.cm-diff-list { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
-.cm-at { text-align: right; align-self: center; }
-.cm-at-v { font-size: 22px; margin-top: 6px; letter-spacing: -.02em; max-width: 14ch; margin-left: auto; }
+.cm-diff-note { margin: 14px 0 0; font-size: 14px; color: var(--ink-2); }
+.cm-at { text-align: right; align-self: center; min-width: 220px; }
+.cm-at-v { font-size: 34px; font-weight: 520; margin-top: 6px; letter-spacing: -.03em; }
+.cm-at-v:empty, .cm-diff-k:empty, .cm-at-sub:empty, .cm-at-note:empty { display: none; }
+.cm-at-sub { font-size: 13px; color: var(--ink-3); margin-top: 4px; }
+.cm-at-note { margin-top: 10px; display: flex; justify-content: flex-end; }
 .cm-form { display: flex; flex-direction: column; }
 .cm-frow { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 24px; padding: 15px 18px; border-top: 1px solid var(--line); }
 .cm-frow > label { font-size: 14px; font-weight: 560; padding-top: 8px; }
@@ -233,8 +236,8 @@
   .cm-dec { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .cm-close { grid-template-columns: minmax(0, 1fr); }
   .cm-diff { grid-template-columns: minmax(0, 1fr); }
-  .cm-at { text-align: left; }
-  .cm-at-v { margin-left: 0; max-width: none; }
+  .cm-at { text-align: left; min-width: 0; }
+  .cm-at-note { justify-content: flex-start; }
 }
 .cm-scroll { overflow-x: auto; position: relative; }
 .cm-scroll:focus-visible { outline-offset: -2px; }

@@ -15,7 +15,13 @@
      - the draft-terms read paints the LAST answer asked for, not the last one
        to arrive;
      - amounts in two currencies are never added together;
-     - a coach's email is not masked on the audit trail.
+     - a coach's email is not masked on the audit trail;
+     - a decided group names who decided it and when, and says nothing when
+       the server did not send either;
+     - the drill-down has a Coach column when any accrual names a coach, and
+       none when no accrual does;
+     - the draft-terms preview puts the new amount in the hero as text, with
+       the accrued amount quiet beneath it, not as pills.
 
    Each test has a published mutation in the pull request: the exact line
    changed, and the assertion that fails.
@@ -50,6 +56,7 @@ const TOKENS = {
 };
 
 const plain = (v) => JSON.parse(JSON.stringify(v));
+const hasClass = (n, cls) => (n.getAttribute('class') || '').split(/\s+/).includes(cls);
 
 function apiError(status, code) {
   return Object.assign(new Error(code), { name: 'OpsApiError', status, code });
@@ -291,6 +298,60 @@ test('The draft-terms read paints the last answer asked for, not the last to arr
   assert.doesNotMatch(text, /USD\s1\.11/, 'a stale answer overwrote the newest one');
 });
 
+test('The draft-terms preview is a label, the new amount large and the accrued amount quiet, not pills', async () => {
+  const view = await boot({ search: '?view=agreements&agreement=311' });
+  typeRate(view, '18');
+  await new Promise((r) => setTimeout(r, 300));
+  await settle();
+  const one = (cls) => findAll(view.content, (n) => hasClass(n, cls));
+  assert.equal(one('cm-at').length, 1);
+  assert.match(allText(one('cm-at')[0]), /^On [A-Z][a-z]+ \d{4}\u2019s 5 counted athletes/);
+  assert.equal(allText(one('cm-at-v')[0]), 'USD 10.80');
+  assert.equal(allText(one('cm-at-sub')[0]), 'v2 accrued USD 8.55');
+  assert.equal(allText(one('cm-diff-note')[0]), 'Applies from the first month after the club accepts');
+  const pills = findAll(view.content, (n) => hasClass(n, 'pill') && /USD|counted athlete|Applies from/.test(allText(n)));
+  assert.deepEqual(pills.map((n) => allText(n)), [], 'money or a sentence was drawn as a pill');
+});
+
+test('A decided group says who decided it and when, and nothing when the server sent neither', async () => {
+  const view = await boot();
+  const decided = findAll(view.content, (n) => n.getAttribute('id') === 'commissionsDecided')[0];
+  const text = allText(decided);
+  assert.match(text, /Approved by sam\.whitlock@example\.invalid \u00b7 [A-Z][a-z]{2} 11/);
+  assert.match(text, /Rejected by rhea\.okafor@example\.invalid \u00b7 [A-Z][a-z]{2} 14/);
+  assert.equal(text.match(/[A-Z][a-z]{2} 14/g).length, 1, 'the date of the rejection was written twice');
+
+  const bare = plain(PERIOD_VIEW.groups).map((g) => { delete g.decidedBy; delete g.decidedAt; return g; });
+  const old = await boot({
+    answer: (endpoint) => (endpoint === `/api/ops/commissions/periods/${PERIOD}` ? { ...plain(PERIOD_VIEW), groups: bare } : undefined),
+  });
+  const oldText = allText(findAll(old.content, (n) => n.getAttribute('id') === 'commissionsDecided')[0]);
+  assert.doesNotMatch(oldText, /Approved by|Rejected by|undefined|null/);
+});
+
+test('The drill-down names the coach of each accrual, a dash for a promo, and no Coach column when none is named', async () => {
+  const view = await boot();
+  buttonLabelled(view.content, 'Show accruals for ' + COSTA).dispatch('click');
+  const drill = findAll(view.content, (n) => hasClass(n, 'cm-drill'))[0];
+  const heads = findAll(drill, (n) => n.tagName.toLowerCase() === 'th').map((n) => allText(n));
+  assert.ok(heads.includes('Coach'), 'no Coach column although accruals name a coach');
+  const rows = findAll(drill, (n) => n.tagName.toLowerCase() === 'tr' && n.parentNode.tagName.toLowerCase() === 'tbody');
+  const cells = (row) => findAll(row, (n) => n.tagName.toLowerCase() === 'td').map((n) => allText(n));
+  const coachCell = (row) => cells(row)[heads.indexOf('Coach')];
+  const promo = rows.find((r) => cells(r).includes('ath_4104'));
+  assert.equal(coachCell(promo), '\u2014');
+  assert.equal(coachCell(rows.find((r) => cells(r).includes('ath_4101'))), 'coach_501');
+
+  const groups = plain(PERIOD_VIEW.groups);
+  groups[0].accruals.forEach((a) => { delete a.coachRef; });
+  const old = await boot({
+    answer: (endpoint) => (endpoint === `/api/ops/commissions/periods/${PERIOD}` ? { ...plain(PERIOD_VIEW), groups } : undefined),
+  });
+  buttonLabelled(old.content, 'Show accruals for ' + COSTA).dispatch('click');
+  const oldHeads = findAll(findAll(old.content, (n) => hasClass(n, 'cm-drill'))[0], (n) => n.tagName.toLowerCase() === 'th').map((n) => allText(n));
+  assert.ok(!oldHeads.includes('Coach'), 'a Coach column was drawn with no coach to show');
+});
+
 /* --------------------------------------------------------------- audit */
 
 test('The audit trail shows the actor as the server sent it; the transport masks every other address', async () => {
@@ -302,6 +363,10 @@ test('The audit trail shows the actor as the server sent it; the transport masks
   const answers = {
     '/api/ops/commissions/audit': AUDIT,
     '/api/ops/commissions/reversals': { ...REVERSALS, note: 'Mail sam.whitlock@example.invalid' },
+    [`/api/ops/commissions/periods/${PERIOD}`]: {
+      ...PERIOD_VIEW,
+      groups: PERIOD_VIEW.groups.map((g) => ({ ...g, accruals: [], note: 'Mail sam.whitlock@example.invalid' })),
+    },
   };
   dom.window.OpsApi = {
     OpsApiError: function OpsApiError() {},
@@ -316,4 +381,8 @@ test('The audit trail shows the actor as the server sent it; the transport masks
   assert.equal(audit.events[0].actor, 'rhea.okafor@example.invalid', 'the actor of a decision was masked');
   const other = await dom.window.OpsSession.call('/api/ops/commissions/reversals');
   assert.doesNotMatch(other.note, /sam\.whitlock@example\.invalid/, 'an address outside the allowed path was not masked');
+
+  const month = await dom.window.OpsSession.call(`/api/ops/commissions/periods/${PERIOD}?x=1`);
+  assert.equal(month.groups[1].decidedBy, 'sam.whitlock@example.invalid', 'the operator who decided a group was masked');
+  assert.doesNotMatch(month.groups[1].note, /sam\.whitlock@example\.invalid/, 'another field on the month was not masked');
 });

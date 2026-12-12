@@ -25,18 +25,20 @@ const eur = (amountMinor) => ({ amountMinor, currency: 'EUR' });
 const accrual = (id, athlete, state, amountMinor, extra = {}) => ({
   id, version: 1, athleteRef: `user:${athlete}`, source: 'ios', attribution: 'active_link',
   periodStart: day(PERIOD, 1, 0), netMinor: Math.round(amountMinor / 0.15), amountMinor, currency: 'USD',
-  state, rejection: null, reversal: null, ...extra,
+  state, rejection: null, reversal: null, coachRef: 'coach_501', ...extra,
 });
 
 /* Costa Sprint Collective (club, 15% of net): five to decide, one the operator
    already rejected, one cancelled by a store refund. Pacific Relay Club
    (club, fixed per athlete): decided and approved. Delta Sprint Lab (coach):
-   decided and rejected. */
+   decided and rejected. A decided group carries who decided it and when
+   (decidedBy, decidedAt); an accrual carries the coach it was counted for
+   (coachRef), null when a promo code decided the attribution. */
 export const COSTA_ACCRUALS = [
   accrual(101, 4101, 'accrued', 180),
   accrual(102, 4102, 'accrued', 180),
   accrual(103, 4103, 'accrued', 135, { source: 'android' }),
-  accrual(104, 4104, 'accrued', 180, { attribution: 'promo_redemption' }),
+  accrual(104, 4104, 'accrued', 180, { attribution: 'promo_redemption', coachRef: null }),
   accrual(105, 4105, 'accrued', 180),
   accrual(106, 4106, 'rejected', 180, {
     rejection: { reasonCategory: 'duplicate', note: 'Counted again under the March plan.', at: day(PERIOD, 12) },
@@ -52,6 +54,7 @@ export const GROUPS = [
     payee: { type: 'organization', id: 12, displayName: 'Costa Sprint Collective' },
     agreement: { id: 311, version: 2, kind: 'percent_of_net', rateBps: 1500, amountMinor: null },
     count: 7, totals: [usd(855)], netted: [],
+    decidedBy: null, decidedAt: null,
     states: { accrued: 5, rejected: 1, cancelled: 1 },
     ineligible: { under_18: 2, unknown_dob: 1 },
     accruals: COSTA_ACCRUALS,
@@ -60,6 +63,7 @@ export const GROUPS = [
     payee: { type: 'organization', id: 14, displayName: 'Pacific Relay Club' },
     agreement: { id: 312, version: 1, kind: 'fixed_per_eligible_period', rateBps: null, amountMinor: 200 },
     count: 2, totals: [usd(400)], netted: [],
+    decidedBy: 'sam.whitlock@example.invalid', decidedAt: day(PERIOD, 11, 10),
     states: { approved: 2 },
     ineligible: {},
     accruals: [accrual(201, 4201, 'approved', 200), accrual(202, 4202, 'approved', 200)],
@@ -68,6 +72,7 @@ export const GROUPS = [
     payee: { type: 'user', id: 5, displayName: 'Delta Sprint Lab' },
     agreement: { id: 313, version: 1, kind: 'percent_of_net', rateBps: 2000, amountMinor: null },
     count: 1, totals: [usd(240)], netted: [],
+    decidedBy: 'rhea.okafor@example.invalid', decidedAt: day(PERIOD, 14, 16),
     states: { rejected: 1 },
     ineligible: {},
     accruals: [accrual(301, 4301, 'rejected', 240, {

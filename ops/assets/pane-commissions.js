@@ -30,6 +30,14 @@
      GET  audit?verb&actor&q                  the newest 500 decisions
      GET  audit.csv?verb&actor&q              the same, as a file
 
+   OPTIONAL FIELDS THE SERVER MAY NOT SEND YET
+
+   A period group may carry decidedBy (the ops actor's address) and decidedAt
+   (ISO, UTC), and an accrual may carry coachRef ('coach_<id>', null when a
+   promo code decided the attribution). All three are read as optional: a
+   decided row without them shows no approver line, and the drill-down has no
+   Coach column until one row has a coachRef.
+
    MONEY IS READ, NEVER WORKED OUT
 
    Every amount, the suppression-free ineligible counts and whether a group can
@@ -867,7 +875,7 @@
       drawPending();
     }
 
-    function accrualRow(g, a) {
+    function accrualRow(g, a, coachCol) {
       var key = groupKey(g);
       var cls = a.state === 'rejected' || a.state === 'cancelled' ? 'cm-dim-row' : '';
       var tr = h('tr', { className: cls });
@@ -900,6 +908,7 @@
         because.appendChild(document.createTextNode(ATTRIBUTION[a.attribution] || 'Counted'));
       }
       tr.appendChild(because);
+      if (coachCol) tr.appendChild(h('td', { className: 'mono', text: a.coachRef || '\u2014' }));
       tr.appendChild(h('td', { className: 'r mono', text: money(a.netMinor, a.currency) }));
       tr.appendChild(h('td', { className: 'r mono' + (a.state === 'rejected' || a.state === 'cancelled' ? ' cm-struck' : ''), text: money(a.amountMinor, a.currency) }));
       var end = h('td', { className: 'r' });
@@ -930,16 +939,20 @@
           drawPending();
         }, picked.length > 0 && picked.length < pend.length));
       }
-      var thead = h('thead', {}, [h('tr', {}, [head, text('th', '', 'Athlete'), text('th', '', 'Store'), text('th', '', 'Counted because'),
-        text('th', 'r', 'Net'), text('th', 'r', 'Accrual'), h('th')])]);
+      var coachCol = rows.some(function (a) { return !!a.coachRef; });
+      var heads = [head, text('th', '', 'Athlete'), text('th', '', 'Store'), text('th', '', 'Counted because')];
+      if (coachCol) heads.push(text('th', '', 'Coach'));
+      heads.push(text('th', 'r', 'Net'), text('th', 'r', 'Accrual'), h('th'));
+      var thead = h('thead', {}, [h('tr', {}, heads)]);
       var tbody = h('tbody');
-      shown.forEach(function (a) { tbody.appendChild(accrualRow(g, a)); });
+      shown.forEach(function (a) { tbody.appendChild(accrualRow(g, a, coachCol)); });
       g.netted.forEach(function (n) {
         tbody.appendChild(h('tr', { className: 'cm-net' }, [
           h('td', { className: 'cm-ck' }),
           h('td', { className: 'mono', text: 'accrual ' + n.accrualId }),
           h('td', { text: n.storeEvent ? STORE_EVENTS[n.storeEvent.type] || 'Store event' : 'Store event' }),
           h('td', { text: 'Refund on a settled ' + monthOnly(n.fromPeriod) + ' accrual \u00b7 nets here' }),
+          coachCol ? h('td') : null,
           h('td'),
           h('td', { className: 'r mono', text: money(n.amountMinor, n.currency) }),
           h('td')
@@ -1004,9 +1017,11 @@
           var r = g.accruals.filter(function (a) { return a.rejection; })[0];
           var reason = r && REASONS.filter(function (x) { return x.id === r.rejection.reasonCategory; })[0];
           if (reason) why.push(reason.ops);
-          if (r && r.rejection.at) why.push(shortDate(r.rejection.at));
+          if (r && r.rejection.at && !g.decidedAt) why.push(shortDate(r.rejection.at));
         }
         if (kind === 'approved' && (g.states.rejected || 0)) why.push((g.states.rejected) + ' rejected');
+        if (g.decidedBy) why.push((kind === 'rejected' ? 'Rejected' : kind === 'cancelled' ? 'Decided' : 'Approved') + ' by ' + g.decidedBy);
+        if (g.decidedAt && shortDate(g.decidedAt)) why.push(shortDate(g.decidedAt));
         card.appendChild(h('div', { className: 'cm-dec' }, [
           h('div', {}, [text('div', 'cm-payee sm', payeeName(g.payee)), text('div', 'cm-ids', agreementRef(g.agreement.id, g.agreement.version))]),
           h('div', { className: 'mono' }, [amountLines(g.totals)]),
@@ -1485,10 +1500,14 @@
       var diffK = text('div', 'cm-diff-k', '');
       var oldV = text('span', 'old', '');
       var newV = text('span', 'new', '');
-      var chips = h('div', { className: 'cm-diff-list' });
+      var atK = text('div', 'cm-diff-k', '');
+      var atV = text('div', 'cm-at-v mono', '');
+      var atSub = text('div', 'cm-at-sub', '');
+      var atNote = h('div', { className: 'cm-at-note' });
       var diff = h('section', { className: 'hero cm-diff', 'aria-label': 'What this changes' }, [
-        h('div', {}, [diffK, h('div', { className: 'cm-diff-v' }, [oldV, icon('chev', 'cm-arr'), newV]), chips]),
-        h('div', { className: 'cm-at' }, [text('div', 'cm-diff-k', 'Applies from'), text('div', 'cm-at-v', 'The first month after the ' + who + ' accepts')])
+        h('div', {}, [diffK, h('div', { className: 'cm-diff-v' }, [oldV, icon('chev', 'cm-arr'), newV]),
+          text('p', 'cm-diff-note', 'Applies from the first month after the ' + who + ' accepts')]),
+        h('div', { className: 'cm-at' }, [atK, atV, atSub, atNote])
       ]);
 
       /* the form */
@@ -1590,15 +1609,22 @@
         if (message) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
       }
 
-      function paintChips(preview, terms) {
-        clear(chips);
+      /* What the draft terms would have meant on the last accrued month. Every number
+         is the server's; this only lays it out: the label, v3's amount large, the
+         accrued amount quiet beneath it. Status that is not a number is a pill. */
+      function paintPreview(preview, terms) {
+        clearPreview();
         if (!terms || !changed()) return;
-        if (!preview) { chips.appendChild(text('span', 'pill ghost', 'Reading what this changes\u2026')); return; }
-        if (preview.period === null) { chips.appendChild(text('span', 'pill ghost', 'No month has accrued yet, so there is nothing to compare')); return; }
-        chips.appendChild(text('span', 'pill acc', 'On ' + monthName(preview.period) + '\u2019s ' + plural(preview.athletes, 'counted athlete', 'counted athletes')));
-        chips.appendChild(text('span', 'pill ghost', 'v' + preview.accruedVersion + ' accrued ' + moneyLine(preview.accrued)));
-        chips.appendChild(text('span', 'pill info', 'v' + nextVersion + ' would accrue ' + moneyLine(preview.draft)));
-        if (preview.skipped) chips.appendChild(text('span', 'pill warn', plural(preview.skipped, 'athlete', 'athletes') + ' not counted under these terms'));
+        if (!preview) { atSub.textContent = 'Reading what this changes\u2026'; return; }
+        if (preview.period === null) { atSub.textContent = 'No month has accrued yet, so there is nothing to compare'; return; }
+        atK.textContent = 'On ' + monthName(preview.period) + '\u2019s ' + plural(preview.athletes, 'counted athlete', 'counted athletes');
+        atV.textContent = moneyLine(preview.draft);
+        atSub.textContent = 'v' + preview.accruedVersion + ' accrued ' + moneyLine(preview.accrued);
+        if (preview.skipped) atNote.appendChild(text('span', 'pill warn', plural(preview.skipped, 'athlete', 'athletes') + ' not counted under these terms'));
+      }
+      function clearPreview() {
+        atK.textContent = ''; atV.textContent = ''; atSub.textContent = '';
+        clear(atNote);
       }
 
       function readPreview(terms) {
@@ -1607,11 +1633,11 @@
         if (terms.kind === 'percent_of_net') query.rateBps = terms.rateBps; else { query.amountMinor = terms.amountMinor; query.currency = terms.currency; }
         call(AGREEMENTS + '/' + agreement.id + '/preview', { query: query }).then(function (preview) {
           if (seq !== editor.seq) return;
-          paintChips(preview, terms);
+          paintPreview(preview, terms);
         }, function () {
           if (seq !== editor.seq) return;
-          clear(chips);
-          chips.appendChild(text('span', 'pill warn', 'Couldn\u2019t read what this would change'));
+          clearPreview();
+          atNote.appendChild(text('span', 'pill warn', 'Couldn\u2019t read what this would change'));
         });
       }
 
@@ -1633,10 +1659,10 @@
         oldV.classList.toggle('cm-hidden', !base);
         if (!isChanged || !terms) {
           editor.seq++;
-          clear(chips);
-          if (!isChanged) chips.appendChild(text('span', 'pill ghost', 'No changes yet'));
+          clearPreview();
+          if (!isChanged) atSub.textContent = 'No changes yet';
         } else {
-          paintChips(null, terms);
+          paintPreview(null, terms);
           global.clearTimeout(previewTimer);
           previewTimer = global.setTimeout(function () { readPreview(terms); }, PREVIEW_DEBOUNCE_MS);
         }
