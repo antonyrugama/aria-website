@@ -589,7 +589,6 @@ test('An answer for older terms that lands while newer terms wait out the deboun
 test('The draft-terms preview is a label, the new amount large and the accrued amount quiet, not pills', async () => {
   const view = await boot({ search: '?view=agreements&agreement=311' });
   typeRate(view, '18');
-  await new Promise((r) => setTimeout(r, 300));
   await settle();
   const one = (cls) => findAll(view.content, (n) => hasClass(n, cls));
   assert.equal(one('cm-at').length, 1);
