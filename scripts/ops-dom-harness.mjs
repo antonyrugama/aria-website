@@ -78,6 +78,13 @@ export function makeDom(options) {
     return el;
   }
 
+  function focusable(el) {
+    if (el.hasAttribute('tabindex')) return true;
+    if (el.disabled) return false;
+    const tag = el.tagName.toUpperCase();
+    return tag === 'BUTTON' || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || (tag === 'A' && el.hasAttribute('href'));
+  }
+
   function element(tag, ns) {
     const attrs = new Map();
     const listeners = new Map();
@@ -96,7 +103,11 @@ export function makeDom(options) {
       textContent: '',
       value: '',
       disabled: false,
-      focus() { doc.activeElement = el; },
+      /* A browser silently ignores focus() on an element that is not focusable. The stub honours that only when a test sets doc.realFocus, so the suites that never asked keep their old behaviour. */
+      focus() {
+        if (doc.realFocus && !focusable(el)) return;
+        doc.activeElement = el;
+      },
       blur() { if (doc.activeElement === el) doc.activeElement = null; },
       setAttribute(name, value) { attrs.set(name, String(value)); },
       getAttribute(name) { return attrs.has(name) ? attrs.get(name) : null; },

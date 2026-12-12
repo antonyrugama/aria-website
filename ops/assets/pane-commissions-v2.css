@@ -107,6 +107,17 @@
 .cm-linkbtn { color: var(--cyan-ink); font-weight: 560; font-size: 14px; background: none; border: 0; cursor: pointer; padding: 0 6px; min-height: 32px; }
 .cm-linkbtn.quiet { color: var(--ink-2); font-weight: 520; }
 .cm-linkbtn.quiet:hover { color: var(--rose-ink); }
+/* A locked or in-flight control reads as inactive: muted ink, flat fill, no
+   hover or press response. Same treatment as .btn:disabled on the schools pane.
+   No :not() here: the shell's dialog sweep refuses it on a rule that reaches
+   the dialog's buttons. */
+.btn:disabled {
+  color: var(--ink-3); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line);
+  cursor: not-allowed; filter: none; transform: none;
+}
+.cm-linkbtn:disabled, .cm-linkbtn.quiet:disabled {
+  color: var(--ink-3); background: none; cursor: not-allowed; text-decoration: none;
+}
 
 /* decided rows: quiet */
 .cm-dec { display: grid; grid-template-columns: minmax(0, 1.3fr) auto minmax(0, 1.7fr); gap: 20px; align-items: start; padding: 13px 16px; border-top: 1px solid var(--line); font-size: 14px; }

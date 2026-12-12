@@ -21,6 +21,7 @@ on:
       - 'ops/**'
       - 'scripts/check-ops-narrow-overflow.mjs'
       - 'scripts/ops-page-ready.mjs'
+      - 'scripts/ops-commissions-fixture.mjs'
       - '.github/workflows/ops-narrow-overflow.yml'
   push:
     branches: [main]
@@ -28,6 +29,7 @@ on:
       - 'ops/**'
       - 'scripts/check-ops-narrow-overflow.mjs'
       - 'scripts/ops-page-ready.mjs'
+      - 'scripts/ops-commissions-fixture.mjs'
       - '.github/workflows/ops-narrow-overflow.yml'
   workflow_dispatch:
 
