@@ -16,8 +16,15 @@
        to arrive;
      - amounts in two currencies are never added together;
      - a coach's email is not masked on the audit trail;
-     - a decided group names who decided it and when, and says nothing when
-       the server did not send either;
+     - a decided group calls decidedBy the "last decision", never the group's
+       state, and says nothing when the server did not send either; a group
+       that only carries a refund is a netting line, not a cancelled group;
+     - the Owner can add an agreement once the list has rows, an operator never;
+     - Reject N selected, its dialog and its request describe one group's
+       accruals, and the group bar adds the accruals Approve sends;
+     - after a conflict whose reload fails the list is stale and locked, and a
+       month answer that lands after a newer one was asked for is dropped;
+     - the Who filter gains the people the audit read returns;
      - the drill-down has a Coach column when any accrual names a coach, and
        none when no accrual does;
      - the draft-terms preview puts the new amount in the hero as text, with
@@ -36,7 +43,7 @@ import vm from 'node:vm';
 
 import { makeDom, allText, findAll } from './ops-dom-harness.mjs';
 import {
-  AUDIT, COSTA_ACCRUALS, PERIOD, PERIOD_VIEW, PREVIEW, REVERSALS, commissionsStub,
+  AUDIT, COSTA_ACCRUALS, EARLIER, PERIOD, PERIOD_VIEW, PREVIEW, REVERSALS, commissionsStub,
 } from './ops-commissions-fixture.mjs';
 
 const OPS = new URL('../ops/', import.meta.url);
@@ -223,12 +230,112 @@ test('A viewer sees every group and no control that decides one; an operator dec
   const operatorEmpty = await boot({ role: 'operator', search: '?view=agreements', answer: noAgreements });
   assert.equal(buttonNamed(operatorEmpty.content, 'New agreement'), undefined, 'an operator was offered New agreement');
 
+  // With agreements already listed the Owner can still add one; an operator gets no button at all.
+  const ownerList = await boot({ role: 'owner', search: '?view=agreements' });
+  assert.ok(buttonNamed(ownerList.content, 'New agreement'), 'the Owner had no way to add an agreement once the list had rows');
+  const operatorList = await boot({ role: 'operator', search: '?view=agreements' });
+  assert.equal(buttonNamed(operatorList.content, 'New agreement'), undefined, 'an operator was offered New agreement on a populated list');
+
   // Typing into a read-only field must still never put Publish in front of an operator.
   const agreement = await boot({ role: 'operator', search: '?view=agreements&agreement=311' });
   typeRate(agreement, '18');
   assert.equal(findAll(agreement.content, (n) => /^Publish v/.test(allText(n))).length, 0, 'an operator was offered Publish');
   assert.match(allText(agreement.content), /Read-only\. Only the Owner publishes a version\./);
 });
+
+/* A second pending group, so a selection can span two of them. */
+const secondPending = () => {
+  const groups = plain(PERIOD_VIEW.groups);
+  const other = plain(groups[0]);
+  other.payee = { type: 'user', id: 9, displayName: 'Echo Sprint Lab' };
+  other.agreement = { ...other.agreement, id: 314 };
+  other.accruals = other.accruals.filter((a) => a.state === 'accrued').map((a) => ({ ...a, id: a.id + 500 }));
+  other.count = other.accruals.length;
+  other.states = { accrued: other.count };
+  groups.splice(1, 0, other);
+  return groups;
+};
+const periodWith = (groups) => (endpoint) => (endpoint === `/api/ops/commissions/periods/${PERIOD}` ? { ...plain(PERIOD_VIEW), groups } : undefined);
+
+test('Reject N selected counts, names and sends the same accruals even when rows were ticked in two groups', async () => {
+  const view = await boot({
+    answer: (endpoint, o) => (o.method === 'POST' ? { decided: 1 } : periodWith(secondPending())(endpoint)),
+  });
+  buttonLabelled(view.content, 'Show accruals for ' + COSTA).dispatch('click');
+  buttonLabelled(view.content, 'Show accruals for Echo Sprint Lab').dispatch('click');
+  buttonLabelled(view.content, 'Select ath_4101, accrual 101').dispatch('click');
+  buttonLabelled(view.content, 'Select ath_4101, accrual 601').dispatch('click');
+
+  const bar = findAll(view.body, (n) => n.getAttribute('aria-label') === 'Selection')[0];
+  assert.match(allText(bar), /^1 accrual selected \u00b7 Echo Sprint Lab/, 'the bar counted rows the request will not carry');
+  buttons(bar).find((b) => /^Reject 1 selected/.test(allText(b))).dispatch('click');
+  const box = dialogOf(view);
+  assert.match(allText(box), /Reject 1 of Echo Sprint Lab/);
+  view.doc.getElementById('commissionsRejectNote').value = 'Counted again under the March plan.';
+  buttons(box).find((b) => /^Reject 1 accrual$/.test(allText(b))).dispatch('click');
+  await settle();
+  assert.deepEqual(plain(writes(view)[0].body.accruals), [{ id: 601, expectedVersion: 1 }]);
+});
+
+test('The group bar adds only the accruals Approve sends, not the group total that also holds approved and netted rows', async () => {
+  const groups = plain(PERIOD_VIEW.groups);
+  groups[0].accruals.push({ ...plain(COSTA_ACCRUALS[0]), id: 108, state: 'approved', amountMinor: 180 });
+  groups[0].states = { ...groups[0].states, approved: 1 };
+  groups[0].totals = [{ amountMinor: 1035, currency: 'USD' }];
+  const view = await boot({ answer: (endpoint, o) => (o.method === 'POST' ? { decided: 5 } : periodWith(groups)(endpoint)) });
+  buttonLabelled(view.content, 'Select ' + COSTA).dispatch('click');
+  const bar = allText(findAll(view.body, (n) => n.getAttribute('aria-label') === 'Selection')[0]);
+  assert.match(bar, /USD\s8\.55/);
+  assert.doesNotMatch(bar, /10\.35/, 'the bar showed the group total, not what Approve sends');
+  buttons(view.body).find((b) => /^Approve 1 group$/.test(allText(b))).dispatch('click');
+  await settle();
+  assert.deepEqual(plain(writes(view)[0].body.accruals).map((a) => a.id), PENDING.map((a) => a.id));
+});
+
+/* A decision whose month cannot be read again leaves the list unknown. */
+test('After a conflict whose reload fails the pane says so, never claims the list is current, and sends no further decision', async () => {
+  let failReads = false;
+  const view = await boot({
+    answer: (endpoint, o) => {
+      if (o.method === 'POST') { failReads = true; throw apiError(409, 'accrual_version_conflict'); }
+      if (failReads && endpoint === `/api/ops/commissions/periods/${PERIOD}`) throw apiError(500, 'boom');
+      return undefined;
+    },
+  });
+  buttonLabelled(view.content, 'Approve ' + COSTA).dispatch('click');
+  await settle();
+  const text = allText(view.body);
+  assert.match(text, /Nothing was approved/);
+  assert.doesNotMatch(text, /up to date/, 'the list was called current after its reload failed');
+  assert.equal(buttonLabelled(view.content, 'Approve ' + COSTA).disabled, true, 'a decision was offered on a list known to be old');
+  assert.equal(buttonLabelled(view.content, 'Reject ' + COSTA).disabled, true);
+  buttonLabelled(view.content, 'Approve ' + COSTA).dispatch('click');
+  assert.equal(writes(view).length, 1, 'a decision went out on a stale list');
+});
+
+test('A month answer that arrives after a newer month was asked for does not overwrite it', async () => {
+  const held = [];
+  let armed = false;
+  const view = await boot({
+    answer: (endpoint, o) => {
+      if (o.method === 'POST') return { decided: 5 };
+      if (armed && !held.length && endpoint === `/api/ops/commissions/periods/${PERIOD}`) return new Promise((resolve) => held.push(resolve));
+      return undefined;
+    },
+  });
+  armed = true;
+  buttonLabelled(view.content, 'Approve ' + COSTA).dispatch('click');
+  await settle();
+  const select = view.doc.getElementById('commissionsPeriod');
+  select.value = EARLIER;
+  select.dispatch('change');
+  await settle();
+  held[0]({ ...plain(PERIOD_VIEW), groups: [] });
+  await settle();
+  assert.match(allText(view.content), new RegExp(monthOf(EARLIER) + ' \\d{4} close'), 'an older month overwrote the one on screen');
+  assert.match(allText(view.content), new RegExp(COSTA));
+});
+const monthOf = (key) => ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][Number(key.slice(5)) - 1];
 
 /* ---------------------------------------------------------------- money */
 
@@ -298,6 +405,26 @@ test('The draft-terms read paints the last answer asked for, not the last to arr
   assert.doesNotMatch(text, /USD\s1\.11/, 'a stale answer overwrote the newest one');
 });
 
+test('An answer for older terms that lands while newer terms wait out the debounce is not painted under them', async () => {
+  const pending = [];
+  const view = await boot({
+    search: '?view=agreements&agreement=311',
+    answer: (endpoint, o) => (/\/preview$/.test(endpoint) ? new Promise((resolve) => pending.push({ resolve, query: o.query })) : undefined),
+  });
+  const queued = [];
+  view.window.setTimeout = (fn) => { queued.push(fn); return queued.length; };
+  typeRate(view, '18');
+  queued.shift()();
+  typeRate(view, '19');
+  pending[0].resolve({ ...PREVIEW, draft: [{ amountMinor: 111, currency: 'USD' }] });
+  await settle();
+  assert.doesNotMatch(allText(view.content), /USD\s1\.11/, 'the answer for 18% was painted under 19%');
+  queued.shift()();
+  pending[1].resolve({ ...PREVIEW, draft: [{ amountMinor: 999, currency: 'USD' }] });
+  await settle();
+  assert.match(allText(view.content), /USD\s9\.99/);
+});
+
 test('The draft-terms preview is a label, the new amount large and the accrued amount quiet, not pills', async () => {
   const view = await boot({ search: '?view=agreements&agreement=311' });
   typeRate(view, '18');
@@ -317,8 +444,8 @@ test('A decided group says who decided it and when, and nothing when the server 
   const view = await boot();
   const decided = findAll(view.content, (n) => n.getAttribute('id') === 'commissionsDecided')[0];
   const text = allText(decided);
-  assert.match(text, /Approved by sam\.whitlock@example\.invalid \u00b7 [A-Z][a-z]{2} 11/);
-  assert.match(text, /Rejected by rhea\.okafor@example\.invalid \u00b7 [A-Z][a-z]{2} 14/);
+  assert.match(text, /Last decision by sam\.whitlock@example\.invalid \u00b7 [A-Z][a-z]{2} 11/);
+  assert.match(text, /Last decision by rhea\.okafor@example\.invalid \u00b7 [A-Z][a-z]{2} 14/);
   assert.equal(text.match(/[A-Z][a-z]{2} 14/g).length, 1, 'the date of the rejection was written twice');
 
   const bare = plain(PERIOD_VIEW.groups).map((g) => { delete g.decidedBy; delete g.decidedAt; return g; });
@@ -326,7 +453,18 @@ test('A decided group says who decided it and when, and nothing when the server 
     answer: (endpoint) => (endpoint === `/api/ops/commissions/periods/${PERIOD}` ? { ...plain(PERIOD_VIEW), groups: bare } : undefined),
   });
   const oldText = allText(findAll(old.content, (n) => n.getAttribute('id') === 'commissionsDecided')[0]);
-  assert.doesNotMatch(oldText, /Approved by|Rejected by|undefined|null/);
+  assert.doesNotMatch(oldText, /Last decision|undefined|null/);
+});
+
+test('A group with an approval and a rejection is never labelled with the group\u2019s state: decidedBy is only the latest decision', async () => {
+  const groups = plain(PERIOD_VIEW.groups);
+  Object.assign(groups[1], { states: { approved: 1, rejected: 1 }, decidedBy: 'rhea.okafor@example.invalid' });
+  const view = await boot({
+    answer: (endpoint) => (endpoint === `/api/ops/commissions/periods/${PERIOD}` ? { ...plain(PERIOD_VIEW), groups } : undefined),
+  });
+  const text = allText(findAll(view.content, (n) => n.getAttribute('id') === 'commissionsDecided')[0]);
+  assert.match(text, /Last decision by rhea\.okafor@example\.invalid/);
+  assert.doesNotMatch(text, /Approved by|Rejected by/, 'a decision was named after the group\u2019s overall state');
 });
 
 test('The drill-down names the coach of each accrual, a dash for a promo, and no Coach column when none is named', async () => {
@@ -350,6 +488,27 @@ test('The drill-down names the coach of each accrual, a dash for a promo, and no
   buttonLabelled(old.content, 'Show accruals for ' + COSTA).dispatch('click');
   const oldHeads = findAll(findAll(old.content, (n) => hasClass(n, 'cm-drill'))[0], (n) => n.tagName.toLowerCase() === 'th').map((n) => allText(n));
   assert.ok(!oldHeads.includes('Coach'), 'a Coach column was drawn with no coach to show');
+});
+
+test('The Who filter lists the people the audit read returns, after it returns', async () => {
+  const view = await boot({ search: '?view=audit' });
+  const options = findAll(view.doc.getElementById('commissionsActor'), (n) => n.tagName.toLowerCase() === 'option').map((n) => n.getAttribute('value'));
+  assert.deepEqual(options, ['', 'rhea.okafor@example.invalid', 'sam.whitlock@example.invalid']);
+});
+
+test('A group that only carries a refund is a netting line, not a cancelled group, and is not counted as decided', async () => {
+  const groups = plain(PERIOD_VIEW.groups);
+  groups.push({
+    payee: groups[0].payee, agreement: { id: 311, version: 1, kind: 'percent_of_net', rateBps: 1200, amountMinor: null },
+    count: 0, totals: [{ amountMinor: -200, currency: 'USD' }], decidedBy: null, decidedAt: null, states: {}, ineligible: {}, accruals: [],
+    netted: [{ accrualId: 88, amountMinor: -200, currency: 'USD', fromPeriod: EARLIER, storeEvent: { type: 'revocation', at: '2020-01-01T00:00:00.000Z' } }],
+  });
+  const view = await boot({ answer: periodWith(groups) });
+  const decided = allText(findAll(view.content, (n) => n.getAttribute('id') === 'commissionsDecided')[0]);
+  assert.match(decided, /Refund nets here/);
+  assert.match(decided, /\u2212USD\s2\.00/);
+  assert.doesNotMatch(decided, /Cancelled/, 'a refund-only group was called cancelled');
+  assert.match(allText(view.content), /2\s*of 3 decided/, 'the refund line was counted as a decided group');
 });
 
 /* --------------------------------------------------------------- audit */

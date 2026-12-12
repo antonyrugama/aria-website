@@ -42,8 +42,14 @@
 
    Every amount, the suppression-free ineligible counts and whether a group can
    still be decided arrive from the server. This pane formats them and puts them
-   in front of a person; it never adds, converts or compares money. A currency is
-   never summed with another one: each is its own line.
+   in front of a person; it never converts or compares money, and a currency is
+   never summed with another one: each is its own line. The one sum it writes is
+   the accruals a click is about to send (the Approve and Reject bars), added per
+   currency so the figure on screen is the figure in the request.
+
+   A group's decidedBy and decidedAt are its latest individual decision, an
+   approval or a rejection, and the payload does not say which. The pane calls
+   it a "last decision" and does not borrow the group's overall state to name it.
 
    A DECISION IS NEVER OPTIMISTIC
 
@@ -198,8 +204,6 @@
   function codeOf(err) { return err && err.code ? String(err.code) : ''; }
   function statusOf(err) { return err && typeof err.status === 'number' ? err.status : 0; }
 
-  function call(path, opts) { return session.call(path, opts); }
-
   function adminName() {
     var admin = session.state && session.state.admin;
     return admin ? (admin.displayName || admin.email || 'You') : 'You';
@@ -316,6 +320,8 @@
     notice: null,
     receipt: null,
     dirty: false,
+    stale: false,
+    periodReq: 0,
     seq: 0
   };
 
@@ -383,6 +389,9 @@
       if ((g.states.rejected || 0) > 0) return 'rejected';
       return 'cancelled';
     }
+    /* A group the server made only to carry a refund against an earlier month:
+       no accruals of its own, nothing to approve, reject or cancel. */
+    function isNetting(g) { return !g.count && !g.accruals.length && g.netted.length > 0; }
     function sumOf(values) { return values.reduce(function (a, b) { return a + b; }, 0); }
     function notCounted(g) { return sumOf(Object.keys(g.ineligible || {}).map(function (k) { return g.ineligible[k]; })); }
 
@@ -406,18 +415,23 @@
     }
 
     function loadAgreements() {
-      return call(AGREEMENTS).then(function (payload) {
+      return session.call(AGREEMENTS).then(function (payload) {
         st.agreements = payload.agreements || [];
         st.pilot = payload.pilot || null;
         return st.agreements;
       });
     }
 
+    /* Reads one month. Only the newest read started may write the shared month
+       state: an older answer arriving late resolves false and touches nothing,
+       so a stale month can never sit under the period control. */
     function loadPeriod(period) {
+      var token = ++st.periodReq;
       return Promise.all([
-        call(PERIODS + '/' + period),
-        call(REVERSALS, { query: { period: period } }).then(function (r) { return { ok: r }; }, function () { return { ok: null }; })
+        session.call(PERIODS + '/' + period),
+        session.call(REVERSALS, { query: { period: period } }).then(function (r) { return { ok: r }; }, function () { return { ok: null }; })
       ]).then(function (pair) {
+        if (token !== st.periodReq) return false;
         st.periodData = pair[0] || {};
         if (!Array.isArray(st.periodData.groups)) st.periodData.groups = [];
         if (!Array.isArray(st.periodData.skips)) st.periodData.skips = [];
@@ -429,12 +443,14 @@
           if (!st.reversals.summary) st.reversals.summary = { count: 0, cancelled: 0, nets: [] };
         }
         st.reversalsFailed = pair[1].ok === null;
+        st.stale = false;
         syncBadge();
+        return true;
       });
     }
 
     function loadAudit() {
-      return call(AUDIT, { query: { verb: st.verb, actor: st.actor, q: st.q } }).then(function (payload) {
+      return session.call(AUDIT, { query: { verb: st.verb, actor: st.actor, q: st.q } }).then(function (payload) {
         st.audit = payload.events || [];
         st.audit.forEach(function (e) { if (e.actor) st.actors[String(e.actor).toLowerCase()] = e.actor; });
       });
@@ -519,6 +535,23 @@
       return list;
     }
 
+    function actorItems() {
+      var actors = Object.keys(st.actors).map(function (k) { return [st.actors[k], st.actors[k]]; });
+      if (st.actor && !actors.some(function (a) { return a[0].toLowerCase() === st.actor.toLowerCase(); })) actors.push([st.actor, st.actor]);
+      return [['', 'Anyone']].concat(actors);
+    }
+
+    /* The people in the Who list are learned from the audit read, which lands
+       after the filters were drawn. Update the options in place: rebuilding the
+       filter bar would replace the search box under someone who is typing. */
+    function syncActorOptions() {
+      var select = global.document.getElementById('commissionsActor');
+      if (!select) return;
+      clear(select);
+      actorItems().forEach(function (item) { select.appendChild(h('option', { value: item[0], text: item[1] })); });
+      select.value = st.actor;
+    }
+
     function drawFilters() {
       var nodes = [];
       if (st.view === 'pending' || st.view === 'reversals') {
@@ -537,9 +570,7 @@
         var verbSel = selectOf([['', 'All actions']].concat(VERBS), st.verb, 'commissionsVerb');
         verbSel.querySelector('select').setAttribute('aria-label', 'Action');
         verbSel.querySelector('select').addEventListener('change', function (e) { st.verb = e.target.value; writeUrl(true); loadAuditView(); });
-        var actors = Object.keys(st.actors).map(function (k) { return [st.actors[k], st.actors[k]]; });
-        if (st.actor && !actors.some(function (a) { return a[0].toLowerCase() === st.actor.toLowerCase(); })) actors.push([st.actor, st.actor]);
-        var whoSel = selectOf([['', 'Anyone']].concat(actors), st.actor, 'commissionsActor');
+        var whoSel = selectOf(actorItems(), st.actor, 'commissionsActor');
         whoSel.querySelector('select').setAttribute('aria-label', 'Who');
         whoSel.querySelector('select').addEventListener('change', function (e) { st.actor = e.target.value; writeUrl(true); loadAuditView(); });
         nodes.push(verbSel, whoSel);
@@ -552,8 +583,10 @@
 
     /* ------------------------------------------------------------ download */
 
-    function download(path, query, filename, done) {
-      call(path, { query: query, responseType: 'blob' }).then(function (blob) {
+    /* `read` starts the file's request: each CSV names its own route where it is
+       asked for, so the route check can see every path this pane reads. */
+    function download(read, filename, done) {
+      read().then(function (blob) {
         var url = global.URL.createObjectURL(blob);
         var link = h('a', { href: url, download: filename });
         document.body.appendChild(link);
@@ -564,13 +597,13 @@
       }, function () { done(true); });
     }
 
-    function csvButton(label, path, query, filename) {
+    function csvButton(label, read, filename) {
       var node = withIcon(button(label, '', null), 'dl');
       var note = h('span', { className: 'cm-csv-note', role: 'status' });
       node.addEventListener('click', function () {
         node.disabled = true;
         note.textContent = '';
-        download(path, query, filename, function (failed) {
+        download(read, filename, function (failed) {
           node.disabled = false;
           note.textContent = failed ? 'Couldn\u2019t download. Try again.' : '';
         });
@@ -590,40 +623,65 @@
     function decide(verdict, accruals, extra) {
       var body = { verdict: verdict, accruals: accruals.map(function (a) { return { id: a.id, expectedVersion: a.version }; }) };
       if (extra) { body.reasonCategory = extra.reasonCategory; body.note = extra.note; }
-      return call(PERIODS + '/' + st.period + '/decisions', { method: 'POST', body: body });
+      return session.call(PERIODS + '/' + st.period + '/decisions', { method: 'POST', body: body });
+    }
+
+    /* Decisions are locked while a month is being read again and after a read
+       failed, so a list that is known to be old can never feed a new decision. */
+    function actionsLocked() { return !!st.busy || st.stale; }
+
+    function redrawPending() { if (st.view === 'pending' && st.periodData) drawPending(); }
+
+    /* Reads the month again, holding every decision button until it answers.
+       A failed read leaves the pane stale with a way to retry; it never claims
+       the list is current. Resolves true when the list is current. */
+    function refreshList() {
+      st.busy = { kind: 'refresh' };
+      st.notice = null;
+      redrawPending();
+      return loadPeriod(st.period).then(function () {
+        st.notice = null;
+        return true;
+      }, function () {
+        st.stale = true;
+        st.notice = { text: 'Couldn\u2019t refresh the list. Decisions are paused until it loads.', retry: function () { refreshList().then(redrawPending); } };
+        return false;
+      }).then(function (ok) {
+        st.busy = null;
+        return ok;
+      });
     }
 
     function afterDecision(summary) {
       st.selected = {}; st.accSel = {};
-      st.busy = null;
-      return loadPeriod(st.period).then(function () {
-        st.receipt = { title: summary, line: 'Logged as ' + adminName() + ' \u00b7 ' + stamp(new Date().toISOString()) };
-        drawPending();
-        startReceiptTimer();
-      }, function () {
-        st.receipt = { title: summary, line: 'Logged as ' + adminName() + '. Reload to see the latest.' };
-        drawPending();
+      if (!st.busy) st.busy = { kind: 'refresh' };
+      return refreshList().then(function (ok) {
+        st.receipt = { title: summary, line: ok ? 'Logged as ' + adminName() + ' \u00b7 ' + stamp(new Date().toISOString()) : 'Logged as ' + adminName() + '. Reload to see the latest.' };
+        redrawPending();
         startReceiptTimer();
       });
     }
 
+    /* Resolves to the sentence for the receipt bar. A conflict reads the month
+       again first and only says "up to date" when that read succeeded. */
     function failedDecision(err, verbed) {
-      st.busy = null;
       var s = statusOf(err);
       var c = codeOf(err);
       if (s === 409 || c === 'accrual_not_found') {
-        loadPeriod(st.period).then(function () { drawPending(); }, function () {});
-        return 'Someone decided some of these first. Nothing was ' + verbed + '. The list is up to date. Try again.';
+        return refreshList().then(function (ok) {
+          return 'Someone decided some of these first. Nothing was ' + verbed + '. ' + (ok ? 'The list is up to date. Try again.' : 'Couldn\u2019t refresh the list. Reload it first.');
+        });
       }
-      if (s === 403) return 'Your role can\u2019t decide commissions. Nothing was ' + verbed + '.';
-      if (c === 'reject_reason_required') return 'Give a reason and a note of at least ' + NOTE_MIN + ' characters.';
-      return 'Couldn\u2019t ' + (verbed === 'approved' ? 'approve' : 'reject') + '. Nothing was ' + verbed + '. Try again.';
+      st.busy = null;
+      if (s === 403) return Promise.resolve('Your role can\u2019t decide commissions. Nothing was ' + verbed + '.');
+      if (c === 'reject_reason_required') return Promise.resolve('Give a reason and a note of at least ' + NOTE_MIN + ' characters.');
+      return Promise.resolve('Couldn\u2019t ' + (verbed === 'approved' ? 'approve' : 'reject') + '. Nothing was ' + verbed + '. Try again.');
     }
 
     function approveGroups(groups, label) {
       var accruals = [];
       groups.forEach(function (g) { accruals = accruals.concat(pendingOf(g)); });
-      if (!accruals.length || st.busy) return;
+      if (!accruals.length || actionsLocked()) return;
       if (accruals.length > MAX_BATCH) {
         showError('That is ' + accruals.length + ' accruals and one decision takes ' + MAX_BATCH + '. Approve fewer groups at once.');
         return;
@@ -634,8 +692,10 @@
       decide('approve', accruals).then(function () {
         return afterDecision(label || plural(groups.length, 'group', 'groups') + ' approved \u00b7 awaiting settlement');
       }, function (err) {
-        showError(failedDecision(err, 'approved'));
-        drawPending();
+        failedDecision(err, 'approved').then(function (message) {
+          showError(message);
+          redrawPending();
+        });
       });
     }
 
@@ -643,6 +703,7 @@
 
     function openReject(spec) {
       /* spec: { payee, agreement, accruals: [{id,version,amountMinor,currency}], ofTotal } */
+      if (actionsLocked()) return;
       var first = REASONS[0];
       var reasonSel = selectOf(REASONS.map(function (r) { return [r.id, r.ops]; }), first.id, 'commissionsRejectReason');
       var sees = h('div', { className: 'cm-sees' }, [icon('eye'), h('span')]);
@@ -704,7 +765,12 @@
             var s = statusOf(err);
             api.alert(s === 409 ? 'Someone decided some of these first. Nothing changed. Close this and try again.'
               : s === 403 ? 'Your role can\u2019t decide commissions. Nothing changed.' : 'Couldn\u2019t reject. Nothing changed.');
-            if (s === 409) loadPeriod(st.period).then(function () { drawPending(); }, function () {});
+            if (s === 409) {
+              refreshList().then(function (ok) {
+                redrawPending();
+                if (!ok) api.alert('Someone decided some of these first. Couldn\u2019t refresh the list. Close this and reload it.');
+              });
+            }
           });
         }
       });
@@ -754,12 +820,15 @@
       return n;
     }
 
-    function totalsOfGroups(groups) {
+    /* What an Approve click will send: the accrued rows of each group, summed
+       per currency. A group's server totals also carry approved rows and
+       refund netting, so they are not what the request approves. */
+    function pendingTotals(groups) {
       var m = {}; var order = [];
       groups.forEach(function (g) {
-        g.totals.forEach(function (t) {
-          if (m[t.currency] === undefined) { m[t.currency] = 0; order.push(t.currency); }
-          m[t.currency] += t.amountMinor;
+        pendingOf(g).forEach(function (a) {
+          if (m[a.currency] === undefined) { m[a.currency] = 0; order.push(a.currency); }
+          m[a.currency] += a.amountMinor;
         });
       });
       return order.map(function (c) { return { amountMinor: m[c], currency: c }; });
@@ -767,7 +836,7 @@
 
     function drawHero(data) {
       var close = data.close;
-      var groups = data.groups;
+      var groups = data.groups.filter(function (g) { return !isNetting(g); });
       var pend = pendingGroups();
       var sel = selectedGroups();
       var selKeys = {};
@@ -857,10 +926,10 @@
         var over = pendingOf(g).length > MAX_BATCH;
         var approve = withIcon(button(busyThis ? 'Approving\u2026' : 'Approve', 'btn-sm cm-ok' + (busyThis ? ' cm-busy' : ''), function () { approveGroups([g]); },
           { 'data-fk': 'approve-' + key, 'aria-label': 'Approve ' + payeeName(g.payee) }), 'check');
-        if (over || st.busy) approve.disabled = true;
+        if (over || actionsLocked()) approve.disabled = true;
         if (over) approve.setAttribute('title', 'More than ' + MAX_BATCH + ' accruals. Decide them in the drill-down, up to ' + MAX_BATCH + ' at a time.');
         var reject = button('Reject\u2026', 'btn-sm cm-no', function () { rejectGroup(g); }, { 'data-fk': 'reject-' + key, 'aria-label': 'Reject ' + payeeName(g.payee) });
-        if (st.busy) reject.disabled = true;
+        if (actionsLocked()) reject.disabled = true;
         acts.appendChild(approve);
         acts.appendChild(reject);
       }
@@ -875,6 +944,15 @@
       drawPending();
     }
 
+    /* The selection lives in one group at a time. The bar, the reject dialog and
+       the request are all per group, so ticking in another group starts a new
+       selection rather than leaving rows the bar would not count. */
+    function accSelFor(key) {
+      Object.keys(st.accSel).forEach(function (k) { if (k !== key) delete st.accSel[k]; });
+      st.accSel[key] = st.accSel[key] || {};
+      return st.accSel[key];
+    }
+
     function accrualRow(g, a, coachCol) {
       var key = groupKey(g);
       var cls = a.state === 'rejected' || a.state === 'cancelled' ? 'cm-dim-row' : '';
@@ -884,8 +962,8 @@
       var on = !!(st.accSel[key] && st.accSel[key][a.id]);
       if (pend) {
         ck.appendChild(checkbox(on, 'Select ' + athleteName(a.athleteRef) + ', accrual ' + a.id, 'acc-' + a.id, function () {
-          st.accSel[key] = st.accSel[key] || {};
-          if (on) delete st.accSel[key][a.id]; else st.accSel[key][a.id] = true;
+          var set = accSelFor(key);
+          if (on) delete set[a.id]; else set[a.id] = true;
           drawPending();
         }));
       }
@@ -934,8 +1012,9 @@
       var head = h('th', { className: 'cm-ck' });
       if (pend.length && canDecide()) {
         head.appendChild(checkbox(picked.length === pend.length, 'Select all ' + pend.length + ' pending accruals', 'accall-' + key, function () {
-          st.accSel[key] = {};
-          if (picked.length !== pend.length) pend.forEach(function (a) { st.accSel[key][a.id] = true; });
+          var set = accSelFor(key);
+          Object.keys(set).forEach(function (id) { delete set[id]; });
+          if (picked.length !== pend.length) pend.forEach(function (a) { set[a.id] = true; });
           drawPending();
         }, picked.length > 0 && picked.length < pend.length));
       }
@@ -1008,6 +1087,16 @@
         return card;
       }
       rows.forEach(function (g) {
+        if (isNetting(g)) {
+          var months = [];
+          g.netted.forEach(function (n) { var m = monthOnly(n.fromPeriod); if (months.indexOf(m) === -1) months.push(m); });
+          card.appendChild(h('div', { className: 'cm-dec' }, [
+            h('div', {}, [text('div', 'cm-payee sm', payeeName(g.payee)), text('div', 'cm-ids', agreementRef(g.agreement.id, g.agreement.version))]),
+            h('div', { className: 'mono' }, [amountLines(g.totals)]),
+            h('div', { className: 'cm-dec-st' }, [text('span', 'pill acc', 'Refund nets here'), text('div', 'cm-why-r2', 'Refund on ' + months.join(', ') + ' ' + (months.length > 1 ? 'accruals' : 'accrual'))])
+          ]));
+          return;
+        }
         var kind = decidedKind(g);
         var pill = kind === 'rejected' ? text('span', 'pill down', 'Rejected')
           : kind === 'cancelled' ? text('span', 'pill warn', 'Cancelled')
@@ -1020,7 +1109,7 @@
           if (r && r.rejection.at && !g.decidedAt) why.push(shortDate(r.rejection.at));
         }
         if (kind === 'approved' && (g.states.rejected || 0)) why.push((g.states.rejected) + ' rejected');
-        if (g.decidedBy) why.push((kind === 'rejected' ? 'Rejected' : kind === 'cancelled' ? 'Decided' : 'Approved') + ' by ' + g.decidedBy);
+        if (g.decidedBy) why.push('Last decision by ' + g.decidedBy);
         if (g.decidedAt && shortDate(g.decidedAt)) why.push(shortDate(g.decidedAt));
         card.appendChild(h('div', { className: 'cm-dec' }, [
           h('div', {}, [text('div', 'cm-payee sm', payeeName(g.payee)), text('div', 'cm-ids', agreementRef(g.agreement.id, g.agreement.version))]),
@@ -1050,7 +1139,9 @@
       }
       wrap.appendChild(drawHero(data));
       var toDecide = S.band('To decide', 'Each group is one payee on one agreement version.', [
-        csvButton('Download ' + monthOnly(data.close.period) + ' CSV', PERIODS + '/' + st.period + '/export.csv', {}, 'commission-accruals-' + st.period + '.csv')
+        csvButton('Download ' + monthOnly(data.close.period) + ' CSV', function () {
+          return session.call(PERIODS + '/' + st.period + '/export.csv', { responseType: 'blob' });
+        }, 'commission-accruals-' + st.period + '.csv')
       ]);
       if (pendingGroups().length) toDecide.appendChild(queueCard(data));
       else toDecide.appendChild(h('div', { className: 'card' }, [S.stateBlock('check', 'Nothing left to decide', ['Every group for ' + monthName(data.close.period) + ' has a decision.'])]));
@@ -1107,12 +1198,11 @@
         bulkHost.appendChild(bar);
         return;
       }
-      var accN = accSelCount();
+      var gKey = Object.keys(st.accSel).filter(function (k) { return Object.keys(st.accSel[k]).length; })[0];
+      var g = gKey && st.periodData.groups.filter(function (x) { return groupKey(x) === gKey; })[0];
+      var rows = g ? pendingOf(g).filter(function (a) { return st.accSel[gKey][a.id]; }) : [];
+      var accN = rows.length;
       if (accN) {
-        var gKey = Object.keys(st.accSel).filter(function (k) { return Object.keys(st.accSel[k]).length; })[0];
-        var g = st.periodData.groups.filter(function (x) { return groupKey(x) === gKey; })[0];
-        if (!g) return;
-        var rows = pendingOf(g).filter(function (a) { return st.accSel[gKey][a.id]; });
         var sums = {};
         rows.forEach(function (a) { sums[a.currency] = (sums[a.currency] || 0) + a.amountMinor; });
         bulkHost.appendChild(h('div', { className: 'cm-bulk', role: 'region', 'aria-label': 'Selection' }, [
@@ -1120,7 +1210,7 @@
             text('div', 's', Object.keys(sums).map(function (c) { return money(sums[c], c); }).join(' \u00b7 '))]),
           h('div', { className: 'cm-bulk-acts' }, [
             button('Clear', 'btn-ghost', function () { st.accSel = {}; drawPending(); }),
-            button('Reject ' + accN + ' selected\u2026', 'cm-no cm-big', rejectSelected, { 'data-fk': 'bulk-reject' })
+            button('Reject ' + accN + ' selected\u2026', 'cm-no cm-big', rejectSelected, actionsLocked() ? { 'data-fk': 'bulk-reject', disabled: 'disabled' } : { 'data-fk': 'bulk-reject' })
           ])
         ]));
         return;
@@ -1131,10 +1221,10 @@
       var busy = st.busy && st.busy.kind === 'approve';
       var over = count > MAX_BATCH;
       var approve = withIcon(button(busy ? 'Approving\u2026' : 'Approve ' + plural(sel.length, 'group', 'groups'), 'btn-primary cm-big' + (busy ? ' cm-busy' : ''), function () { approveGroups(sel); }, { 'data-fk': 'bulk-approve' }), 'check');
-      if (busy || over) approve.disabled = true;
+      if (busy || over || actionsLocked()) approve.disabled = true;
       bulkHost.appendChild(h('div', { className: 'cm-bulk', role: 'region', 'aria-label': 'Selection' }, [
         h('div', {}, [text('div', 't', plural(sel.length, 'group', 'groups') + ' selected \u00b7 ' + plural(count, 'accrual', 'accruals')),
-          text('div', 's', moneyLine(totalsOfGroups(sel)))]),
+          text('div', 's', moneyLine(pendingTotals(sel)))]),
         over ? text('span', 'muted cm-bulk-note', 'One decision takes ' + MAX_BATCH + ' accruals. Clear a group.') : null,
         h('div', { className: 'cm-bulk-acts' }, [
           button('Clear', 'btn-ghost', function () { st.selected = {}; drawPending(); }, busy ? { disabled: 'disabled' } : {}),
@@ -1182,12 +1272,12 @@
 
     function showPending() {
       var period = st.period;
-      if (st.periodData && st.periodKey === period) { drawPending(); return; }
+      if (st.periodData && st.periodKey === period && !st.stale) { drawPending(); return; }
       var seq = ++st.seq;
       var stale = st.periodData;
       setLoading();
-      loadAgreements().catch(function () { return null; }).then(function () { return loadPeriod(period); }).then(function () {
-        if (seq !== st.seq) return;
+      loadAgreements().catch(function () { return null; }).then(function () { return loadPeriod(period); }).then(function (applied) {
+        if (seq !== st.seq || applied === false) return;
         st.notice = null;
         drawPending();
       }, function (err) {
@@ -1215,8 +1305,8 @@
       if (st.periodData && st.periodKey === period && st.reversals) { drawReversals(); return; }
       var seq = ++st.seq;
       setLoading();
-      loadPeriod(period).then(function () {
-        if (seq !== st.seq) return;
+      loadPeriod(period).then(function (applied) {
+        if (seq !== st.seq || applied === false) return;
         if (st.reversalsFailed) { drawFilters(); sectionFailed('Couldn\u2019t load reversals.', showReversals); return; }
         drawReversals();
       }, function () {
@@ -1229,7 +1319,9 @@
     function drawReversals() {
       var data = st.reversals;
       var wrap = h('div', { className: 'stack' });
-      var csv = csvButton('Download reversals CSV', ROOT + '/reversals.csv', { period: st.period }, 'commission-reversals-' + st.period + '.csv');
+      var csv = csvButton('Download reversals CSV', function () {
+        return session.call(REVERSALS + '.csv', { query: { period: st.period }, responseType: 'blob' });
+      }, 'commission-reversals-' + st.period + '.csv');
       var bandNode = S.band('Reversals', 'Store refunds and chargebacks on accruals from earlier periods', [csv]);
       if (!data.reversals.length) {
         bandNode.appendChild(h('div', { className: 'card' }, [S.stateBlock('check', 'No reversals landed in ' + monthName(st.period), ['Nothing to review here.'])]));
@@ -1279,6 +1371,7 @@
       if (first || !view) setLoading(); else view.classList.add('cm-loading');
       loadAudit().then(function () {
         if (seq !== st.seq) return;
+        syncActorOptions();
         drawAudit();
       }, function () {
         if (seq !== st.seq) return;
@@ -1289,7 +1382,9 @@
     function drawAudit() {
       var events = st.audit;
       var filtered = !!(st.verb || st.actor || st.q);
-      var csv = csvButton('Download audit CSV', ROOT + '/audit.csv', { verb: st.verb, actor: st.actor, q: st.q }, 'commission-audit.csv');
+      var csv = csvButton('Download audit CSV', function () {
+        return session.call(AUDIT + '.csv', { query: { verb: st.verb, actor: st.actor, q: st.q }, responseType: 'blob' });
+      }, 'commission-audit.csv');
       var lock = h('span', { className: 'cm-lock' }, [icon('lock'), document.createTextNode('Entries can\u2019t be edited or deleted')]);
       var bandNode = S.band('Audit trail', 'Every period, newest first \u00b7 append-only', [lock, csv]);
       var card = h('div', { className: 'card cm-audit' });
@@ -1350,7 +1445,10 @@
 
     function drawAgreements() {
       var list = st.agreements;
-      var bandNode = S.band('Agreements', plural(list.length, 'payee', 'payees') + ' \u00b7 the version in force and anything waiting');
+      /* The Owner's way to add a payee once the list has rows; an Operator gets
+         no button at all. The empty list carries its own button below. */
+      var newButton = list.length && canPublish() ? [button('New agreement', 'btn-primary btn-sm', openNewAgreement, { 'data-fk': 'new-agreement' })] : undefined;
+      var bandNode = S.band('Agreements', plural(list.length, 'payee', 'payees') + ' \u00b7 the version in force and anything waiting', newButton);
       if (!list.length) {
         var empty = S.stateBlock('coin', 'No agreements yet.', ['Publish an agreement to start accruing commissions for a payee.']);
         if (canPublish()) empty.appendChild(h('div', { className: 'row mt-sm' }, [button('New agreement', 'btn-primary', openNewAgreement)]));
@@ -1443,7 +1541,7 @@
           var payload = { payee: kindValue === 'user' ? { kind: 'user', userId: payeeId } : { kind: 'organization', organizationId: payeeId }, terms: terms };
           api.alert('');
           api.busy(true, 'Publishing\u2026');
-          call(AGREEMENTS, { method: 'POST', body: payload }).then(function () {
+          session.call(AGREEMENTS, { method: 'POST', body: payload }).then(function () {
             dialog.modal.close();
             S.toast('check', 'Agreement published');
             showAgreements();
@@ -1486,7 +1584,7 @@
       };
       var cur = { kind: initial.kind, rate: initial.rate, amount: initial.amount, currency: initial.currency };
       st.dirty = false;
-      editor = { agreement: agreement, seq: 0 };
+      var mine = editor = { agreement: agreement, seq: 0 };
 
       var crumb = h('nav', { className: 'cm-crumb', 'aria-label': 'Breadcrumb' }, []);
       var back = h('a', { href: 'commissions.html?view=agreements', text: 'Agreements' });
@@ -1627,15 +1725,17 @@
         clear(atNote);
       }
 
-      function readPreview(terms) {
-        var seq = ++editor.seq;
+      /* seq is taken when the terms change, not when the debounce fires, so an
+         answer still in flight for older terms is dropped during the wait and
+         can never be painted under newer ones. */
+      function readPreview(terms, seq) {
         var query = { kind: terms.kind };
         if (terms.kind === 'percent_of_net') query.rateBps = terms.rateBps; else { query.amountMinor = terms.amountMinor; query.currency = terms.currency; }
-        call(AGREEMENTS + '/' + agreement.id + '/preview', { query: query }).then(function (preview) {
-          if (seq !== editor.seq) return;
+        session.call(AGREEMENTS + '/' + agreement.id + '/preview', { query: query }).then(function (preview) {
+          if (mine !== editor || seq !== mine.seq) return;
           paintPreview(preview, terms);
         }, function () {
-          if (seq !== editor.seq) return;
+          if (mine !== editor || seq !== mine.seq) return;
           clearPreview();
           atNote.appendChild(text('span', 'pill warn', 'Couldn\u2019t read what this would change'));
         });
@@ -1657,14 +1757,14 @@
         oldV.textContent = versionTerms(base);
         newV.textContent = terms ? shortTerms(terms) : '\u2026';
         oldV.classList.toggle('cm-hidden', !base);
+        global.clearTimeout(previewTimer);
+        var seq = ++mine.seq;
         if (!isChanged || !terms) {
-          editor.seq++;
           clearPreview();
           if (!isChanged) atSub.textContent = 'No changes yet';
         } else {
           paintPreview(null, terms);
-          global.clearTimeout(previewTimer);
-          previewTimer = global.setTimeout(function () { readPreview(terms); }, PREVIEW_DEBOUNCE_MS);
+          previewTimer = global.setTimeout(function () { readPreview(terms, seq); }, PREVIEW_DEBOUNCE_MS);
         }
         clear(publishSlot);
         if (owner && terms && isChanged) {
@@ -1693,7 +1793,7 @@
           onGo: function (api) {
             api.alert('');
             api.busy(true, 'Publishing\u2026');
-            call(AGREEMENTS + '/' + agreement.id + '/versions', { method: 'POST', body: base0 }).then(function () {
+            session.call(AGREEMENTS + '/' + agreement.id + '/versions', { method: 'POST', body: base0 }).then(function () {
               st.dirty = false;
               dialog.modal.close();
               S.toast('check', 'Published v' + nextVersion + '. Waiting for the ' + who + ' to accept.');
@@ -1755,7 +1855,7 @@
         if (row) row.focus();
         return;
       }
-      if (key === 'Enter' && meta && focused && isPending(focused) && canDecide() && !st.busy) {
+      if (key === 'Enter' && meta && focused && isPending(focused) && canDecide() && !actionsLocked()) {
         e.preventDefault();
         approveGroups([focused]);
         return;
@@ -1784,6 +1884,7 @@
 
     function show() {
       global.clearTimeout(previewTimer);
+      editor = null;
       view = null;
       clear(bulkHost);
       if (st.view !== 'agreements' || !st.agreementId) st.dirty = false;
