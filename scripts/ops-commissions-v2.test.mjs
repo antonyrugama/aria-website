@@ -444,7 +444,7 @@ test('After a conflict and a good reload a new Reject carries the versions of th
   const view = await boot({
     answer: (endpoint, o) => {
       if (o.method === 'POST') {
-        if (!reloaded) throw apiError(409, 'accrual_version_conflict');
+        if (!reloaded) { reloaded = true; throw apiError(409, 'accrual_version_conflict'); }
         return { decided: 5 };
       }
       if (endpoint === `/api/ops/commissions/periods/${PERIOD}` && reloaded) {
@@ -457,7 +457,6 @@ test('After a conflict and a good reload a new Reject carries the versions of th
   });
   buttonLabelled(view.content, 'Reject ' + COSTA).dispatch('click');
   view.doc.getElementById('commissionsRejectNote').value = 'Counted again under the March plan.';
-  reloaded = true;
   buttons(dialogOf(view)).find((b) => /^Reject \d+ accruals$/.test(allText(b))).dispatch('click');
   await settle();
   assert.equal(writes(view).length, 1);
