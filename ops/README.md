@@ -74,6 +74,8 @@ was measured. This does not wait for work scheduled after that quiet window.
 Focus-paint sampling, tour-step paint delays and the pre-script shell experiments
 keep their existing timing. The painter cleanup test shortens only its synthetic
 silent-browser startup poll count; real Chrome still gets 30 seconds to start.
+The unit job uses four file workers within its existing runner, rather than a
+host-dependent default. It runs the same complete `scripts/*.test.mjs` glob.
 
 Private evidence downloads use `OpsSession.call(path, { responseType: 'blob' })`
 and a short-lived object URL. Successful binary responses bypass string masking;
@@ -2894,7 +2896,7 @@ retention horizon refused, a day with no stored reading.
 
 | Check | What it can see that nothing else can |
 |---|---|
-| `node --test scripts/*.test.mjs` | The accessible name every chart derives, that preview state is applied in **both** directions, and that the theme button re-resolves each chart's colours. Runs `scripts/ops-aria-shell.test.mjs` alongside the pane tests. |
+| `node --test --test-concurrency=4 scripts/*.test.mjs` | The accessible name every chart derives, that preview state is applied in **both** directions, and that the theme button re-resolves each chart's colours. Runs `scripts/ops-aria-shell.test.mjs` alongside the pane tests. |
 | `scripts/ops-shell-pane-v2.test.mjs` | That the rail cannot drift from the registry, that a pane is offered exactly the filters it declared and never one more, that a role without access gets a named refusal rather than a blank pane, that the three gates stay mutually exclusive, that a pane flagged `plainHead` draws its title with no line under it while still keeping its question for the tour, and that the v2 formatters still agree with the v1 ones they were ported from. |
 | `scripts/ops-overview-v2.test.mjs` | That every figure's window label comes from the answer, that a block which is not `ready` prints words and never a numeral, that the two apps are never added together, that a day with no stored reading breaks the line instead of joining across it, that the omissions card is drawn from the answer, that a change pill's chevron follows the figure's own sign rather than its tone, that each app keys the same colour in the tile as in the chart legend, that "Most paying in 8 weeks" is drawn only for a count strictly above each of the 56 days before it and for no tie, gap, short or missing series, and that a growth read which fails hides that one tile and nothing else, and that every doorway points at the pane the registry says owns it. |
 | `scripts/ops-registry-filters.test.mjs` | That every filter the registry declares is one the pane behind it can act on — for every pane on the v2 bootstrap, Cloud costs excepted, where only the declaration is held: the value the operator picked either reaches that pane's own read in a field of the same name, or narrows what the page draws, proved from the call the pane recorded and the DOM it wrote rather than from anything a file says about itself. It locks its own coverage as well, so a pane that gains a filter is red here until somebody writes down how that filter is acted on. |
