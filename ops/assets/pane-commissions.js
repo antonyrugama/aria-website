@@ -1008,8 +1008,8 @@
       var end = h('td', { className: 'r' });
       if (pend) {
         var rowReject = button('Reject\u2026', 'cm-linkbtn quiet', function () {
-          openReject({ payee: payeeName(g.payee), agreement: agreementRef(g.agreement.id, g.agreement.version), accruals: [a], ofTotal: pendingOf(g).length });
-        }, { 'aria-label': 'Reject ' + athleteName(a.athleteRef) + ', accrual ' + a.id });
+          openReject({ payee: payeeName(g.payee), agreement: agreementRef(g.agreement.id, g.agreement.version), accruals: [a], ofTotal: pendingOf(g).length, focusKey: 'reject-row-' + key + ':' + a.id });
+        }, { 'aria-label': 'Reject ' + athleteName(a.athleteRef) + ', accrual ' + a.id, 'data-fk': 'reject-row-' + key + ':' + a.id });
         if (actionsLocked()) rowReject.disabled = true;
         end.appendChild(rowReject);
       }
