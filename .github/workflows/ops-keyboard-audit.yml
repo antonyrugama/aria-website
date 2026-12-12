@@ -11,6 +11,7 @@ on:
       - 'scripts/ops-page-ready.mjs'
       - 'scripts/ops-api-stub.mjs'
       - 'scripts/ops-spend-fixture.mjs'
+      - 'scripts/ops-commissions-fixture.mjs'
       - 'ops/**'
       - '.github/workflows/ops-keyboard-audit.yml'
   workflow_dispatch:

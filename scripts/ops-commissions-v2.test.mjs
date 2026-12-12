@@ -26,7 +26,10 @@
        month answer that lands after a newer one was asked for is dropped, and
        a late agreements answer starts no read of a month already left;
      - after a conflict the open Reject dialog stays off until the list is read
-       again, and for good if that read fails;
+       again, then closes so a new one carries the reloaded versions, and
+       stays off for good if that read fails;
+     - the row Reject and the drill-down Reject N selected are disabled
+       while decisions are locked;
      - the Who filter gains the people the audit read returns;
      - the drill-down has a Coach column when any accrual names a coach, and
        none when no accrual does;
@@ -429,11 +432,71 @@ test('After a conflict the open Reject dialog cannot send again until the list i
       go.dispatch('click');
       assert.equal(writes(view).length, 1, 'a second reject went out on a stale list');
     } else {
-      assert.equal(go.disabled, false, 'Reject stayed off after the list was read again');
+      assert.equal(dialogOf(view), undefined, 'the dialog holding the old versions stayed open after the list was read again');
     }
   };
   await run(false);
   await run(true);
+});
+
+test('After a conflict and a good reload a new Reject carries the versions of the reloaded list, never the old ones', async () => {
+  let reloaded = false;
+  const view = await boot({
+    answer: (endpoint, o) => {
+      if (o.method === 'POST') {
+        if (!reloaded) throw apiError(409, 'accrual_version_conflict');
+        return { decided: 5 };
+      }
+      if (endpoint === `/api/ops/commissions/periods/${PERIOD}` && reloaded) {
+        const groups = plain(PERIOD_VIEW.groups);
+        groups[0].accruals = groups[0].accruals.map((a) => (a.state === 'accrued' ? { ...a, version: 7 } : a));
+        return { ...plain(PERIOD_VIEW), groups };
+      }
+      return undefined;
+    },
+  });
+  buttonLabelled(view.content, 'Reject ' + COSTA).dispatch('click');
+  view.doc.getElementById('commissionsRejectNote').value = 'Counted again under the March plan.';
+  reloaded = true;
+  buttons(dialogOf(view)).find((b) => /^Reject \d+ accruals$/.test(allText(b))).dispatch('click');
+  await settle();
+  assert.equal(writes(view).length, 1);
+  assert.deepEqual(plain(writes(view)[0].body.accruals.map((a) => a.expectedVersion)), [1, 1, 1, 1, 1]);
+
+  const again = dialogOf(view);
+  if (again) {
+    // A dialog still open after the reload must hold the reloaded versions.
+    view.doc.getElementById('commissionsRejectNote').value = 'Counted again under the March plan.';
+    buttons(again).find((b) => /^Reject \d+ accruals$/.test(allText(b))).dispatch('click');
+  } else {
+    buttonLabelled(view.content, 'Reject ' + COSTA).dispatch('click');
+    view.doc.getElementById('commissionsRejectNote').value = 'Counted again under the March plan.';
+    buttons(dialogOf(view)).find((b) => /^Reject \d+ accruals$/.test(allText(b))).dispatch('click');
+  }
+  await settle();
+  assert.equal(writes(view).length, 2, 'no second reject went out');
+  assert.deepEqual(plain(writes(view)[1].body.accruals.map((a) => a.expectedVersion)), [7, 7, 7, 7, 7], 'the re-submit carried stale versions');
+});
+
+test('While decisions are locked the row Reject and the drill-down Reject N selected are disabled', async () => {
+  const view = await boot();
+  buttonLabelled(view.content, 'Show accruals for ' + COSTA).dispatch('click');
+  buttonLabelled(view.content, 'Select ath_4101, accrual 101').dispatch('click');
+  const rowReject = () => buttonLabelled(view.content, 'Reject ath_4102, accrual 102');
+  const foot = () => findAll(view.content, (n) => hasClass(n, 'cm-drill-foot'))[0];
+  const footReject = () => buttons(foot()).find((b) => /^Reject 1 selected/.test(allText(b)));
+  assert.equal(rowReject().disabled, false, 'the row Reject was off before anything locked');
+  assert.equal(footReject().disabled, false, 'the drill-down Reject was off before anything locked');
+
+  view.window.OpsSession.call = (endpoint, opts) => {
+    if (opts && opts.method === 'POST') return Promise.reject(apiError(409, 'accrual_version_conflict'));
+    return Promise.reject(apiError(500, 'boom'));
+  };
+  buttonLabelled(view.content, 'Approve ' + COSTA).dispatch('click');
+  await settle();
+  assert.match(allText(view.content), /Couldn.t refresh the list/, 'the pane did not lock');
+  assert.equal(rowReject().disabled, true, 'the row Reject looked enabled while locked');
+  assert.equal(footReject().disabled, true, 'Reject N selected in the drill-down looked enabled while locked');
 });
 
 /* ---------------------------------------------------------------- money */
