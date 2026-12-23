@@ -96,10 +96,9 @@
      panes are mid-remodel onto the v2 design system, and a fixture written
      against the modules being replaced would measure markup that is about to
      be deleted. Growth is the exception: it is measured with its figures.
-   - **Look up a user is measured before any lookup**, and **Aria quality
-     before any operation is submitted**. Both panes start as forms with no
-     result, which is their real loaded state; neither result view is laid out
-     here.
+   - **Look up a user is measured before any lookup**. The pane starts as a
+     form with no result, which is its real loaded state; its result view is
+     not laid out here.
    - **An overflow a container clips.** The verdict is the width of the
      document, so an element that overruns inside an ancestor that clips it
      never reaches the document and is invisible here on every pane. Measured
@@ -640,12 +639,12 @@ const PROBLEM = {
    out of the swept count as well, so the count assertion at the bottom catches
    it a second time.
 
-   What this does NOT prove: Aria quality and Look up a user read nothing until
-   something is submitted, so their markers pin the pane's own static prose and
-   nothing more. Usage detail and Cloud costs are measured in the state
-   their stubbed read produces — an empty envelope and a period that has not
-   published — which is what WHAT THIS DOES NOT COVER above already says; their
-   markers pin those cards, not populated ones. Growth's markers are populated.
+   What this does NOT prove: Look up a user reads nothing until something is
+   submitted, so its marker pins the pane's own static prose and nothing more.
+   Usage detail and Cloud costs are measured in the state their stubbed read
+   produces — an empty envelope and a period that has not published — which is
+   what WHAT THIS DOES NOT COVER above already says; their markers pin those
+   cards, not populated ones. Growth's markers are populated.
 
    A pane that changes these words turns this red. That is the mechanism, not a
    side effect: the markers are kept in step by hand, on the same terms as the
@@ -713,26 +712,6 @@ const RUNS_DAY = {
   }
 };
 
-const REVIEW_ITEM = {
-  reviewItemId: 'review-item.browser-training',
-  outcomeDigest: 'a'.repeat(64),
-  criterionDigest: 'b'.repeat(64),
-  resultDigest: 'c'.repeat(64),
-  status: 'open',
-  rubric: {
-    statement: 'Judge the rubric only.',
-    grading: { method: 'qualified_human' },
-    authority: { domain: 'training' }
-  },
-  evidence: {
-    outcomePreview: 'sha256:' + 'a'.repeat(64),
-    evidenceRefs: ['synthetic.browser.review'],
-    comments: ['Synthetic browser review fixture.']
-  },
-  redactions: ['candidateIdentity', 'baselineIdentity', 'modelFamily', 'modelConfig'],
-  labelCounts: { submitted: 0, disputes: 0, adjudications: 0 }
-};
-
 const PROOF = {
   /* SUMMARY.people.platform.active and the title of the worst open problem,
      both of which the failure card replaces: the first with "Not reported"
@@ -763,8 +742,6 @@ const PROOF = {
      the day. A failure card, or the words Delivery draws instead of a table,
      does not. */
   delivery: [RUNS.runs[1].type.label],
-  evals: ['Check a dataset declaration', 'Quarantine evidence'],
-  review: [REVIEW_ITEM.rubric.statement],
   releases: [RELEASES.sources[0].label, RELEASES.sources[1].label],
   /* The list's count line and the first school's name, neither of which the
      empty, no-match or read-failed card prints. */
@@ -842,19 +819,6 @@ function stub(pathname, query) {
   /* The commissions router answers the bare payload too. */
   const commissions = commissionsStub(pathname, '', {});
   if (commissions) return commissions;
-  if (pathname.startsWith('/api/ops/seval/admin/reviews/items/')) {
-    return { data: {
-      ...REVIEW_ITEM,
-      reviewerState: { submittedOwnLabel: false, otherLabelsVisible: false },
-      correction: { activeReviewId: null },
-      adjudication: { visible: false, eligible: false, reason: 'not_disputed' },
-      labels: [],
-      adjudications: []
-    } };
-  }
-  if (pathname.startsWith('/api/ops/seval/admin/reviews/queue')) {
-    return { data: { items: [REVIEW_ITEM], partial: false, omissions: [] } };
-  }
   if (pathname.startsWith('/api/ops/admins')) return { data: ADMINS };
   if (pathname.startsWith('/api/ops/sessions')) return { data: SESSIONS };
   if (pathname.startsWith('/api/ops/audit')) return { data: AUDIT };

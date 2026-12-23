@@ -3,8 +3,7 @@
 
    Drawn on the v2 design system through assets/shell-pane-v2.js. The pane holds
    no session, filter or navigation logic of its own, and it has no control that
-   changes a system: the people who rate Aria's answers work in Human review,
-   and the tools that check or quarantine a dataset sit under More.
+   changes a system.
 
    WHAT IT READS, each on its own terms
 
@@ -12,7 +11,6 @@
      GET /api/ops/runs                             the last 24 hours of runs
      GET /api/ops/costs                            what the cloud bill says
                                                    about AI this month
-     GET /api/ops/seval/admin/reviews/queue        what waits for a person
 
    Every read is carried as a value, { data } or { error }, and every section
    draws from the reads it needs. A read that is down takes only its own
@@ -54,8 +52,7 @@
   var ENDPOINT = {
     summary: '/api/ops/summary',
     runs: '/api/ops/runs',
-    costs: '/api/ops/costs',
-    queue: '/api/ops/seval/admin/reviews/queue'
+    costs: '/api/ops/costs'
   };
 
   /* The most the runs route will send. The list is newest first, so a day with
@@ -66,9 +63,6 @@
   var BIN_MS = 2 * HOUR_MS;
   var DAY_MS = 24 * HOUR_MS;
   var ROWS_LISTED = 3;
-  /* The review queue is not paged. A list this long may have been cut. */
-  var QUEUE_FLOOR = 200;
-  var REVIEW_ROLES = ['owner', 'operator', 'viewer'];
 
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
     'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -207,19 +201,7 @@
         .then(function (result) { return result.data; });
     },
     runs: function () { return get(ENDPOINT.runs, { range: '24h', limit: RUN_LIMIT }); },
-    costs: costs,
-    /* A reply with no readable list is a failed read. An absent list passed on
-       as an empty one would let "Nothing waiting" be printed over a queue
-       nobody has seen. */
-    queue: function () {
-      return get(ENDPOINT.queue).then(function (queue) {
-        var items = queue && queue.items;
-        if (!Array.isArray(items) || items.some(function (i) { return !i || typeof i !== 'object'; })) {
-          throw new Error('The review list came back in a form this page cannot read.');
-        }
-        return queue;
-      });
-    }
+    costs: costs
   };
 
   /* A read as a value, never a rejection. A synchronous throw is a failed read
@@ -245,8 +227,7 @@
     var wrap = null;
     var hosts = {};
     var retryN = 0;
-    var canReview = session.hasRole(REVIEW_ROLES);
-    var KEYS = ['summary', 'runs', 'costs'].concat(canReview ? ['queue'] : []);
+    var KEYS = ['summary', 'runs', 'costs'];
 
     function data(key) {
       var one = results[key];
@@ -298,7 +279,7 @@
 
     var NAMES = {
       worked: 'Last 24 hours', chart: 'Jobs finished', stats: 'Last 24 hours',
-      activity: 'Activity and cost', byjob: 'By job', review: 'Human review'
+      activity: 'Activity and cost', byjob: 'By job'
     };
 
     /* Pressing Try again redraws the section, which destroys the button.
@@ -395,8 +376,7 @@
       { id: 'chart', reads: ['runs'], draw: drawChart },
       { id: 'stats', reads: ['runs'], draw: drawStats },
       { id: 'activity', reads: ['summary', 'costs'], draw: drawActivity },
-      { id: 'byjob', reads: ['runs'], draw: drawByJob },
-      { id: 'review', reads: ['queue'], draw: drawReview }
+      { id: 'byjob', reads: ['runs'], draw: drawByJob }
     ];
 
     function host(id, tag, className) {
@@ -420,11 +400,7 @@
         hero,
         host('activity', 'section', 'card dv-activity')
       ]));
-      var bottom = h('div', { className: 'dv-row dv-row-bottom' }, [
-        host('byjob', 'section', 'card dv-byjob')
-      ]);
-      if (canReview) bottom.appendChild(host('review', 'section', 'card dv-review'));
-      wrap.appendChild(bottom);
+      wrap.appendChild(host('byjob', 'section', 'card dv-byjob'));
 
       redraw(KEYS);
 
@@ -824,68 +800,6 @@
         if (!note) return;
         half.appendChild(h('p', { className: 'dv-note' }, [icon('warn'), h('span', { text: note })]));
       });
-    }
-
-    /* --------------------------------------------------- human review */
-
-    function drawReview(node) {
-      var head = h('div', { className: 'dv-head' });
-      var title = h('h2', { className: 'dv-title' });
-      title.appendChild(h('span', { className: 'dv-spark' }, [icon('spark')]));
-      title.appendChild(h('span', { text: 'Human review' }));
-      head.appendChild(title);
-      node.appendChild(head);
-
-      if (results.queue.error) {
-        node.appendChild(failedLine('Reviews could not be read', results.queue.error, ['queue'], 'review'));
-        return;
-      }
-      var queue = data('queue');
-      var items = list(queue.items);
-      var waiting = items.filter(function (item) {
-        return item.status === 'open' || item.status === 'disputed';
-      });
-      /* A queue that was cut, or that a source could not be read for, is a
-         floor and not a count. */
-      var partial = queue.partial === true || list(queue.omissions).length > 0;
-      var capped = items.length >= QUEUE_FLOOR;
-      var atLeast = partial || capped;
-
-      if (!waiting.length) {
-        node.appendChild(h('p', { className: 'dv-words', text:
-          atLeast ? 'Review list not fully read' : 'Nothing waiting for review' }));
-        return;
-      }
-      head.appendChild(h('span', { className: 'dv-count', text:
-        fmt.int(waiting.length) + (atLeast ? '+' : '') + ' open' }));
-
-      var rows = h('ul', { className: 'dv-reviews' });
-      waiting.slice(0, ROWS_LISTED).forEach(function (item) {
-        var statement = textOf(item.rubric && item.rubric.statement) || 'Answer to review';
-        var domain = textOf(item.rubric && item.rubric.authority && item.rubric.authority.domain);
-        var meta = [];
-        if (domain) meta.push(domain.charAt(0).toUpperCase() + domain.slice(1));
-        if (item.status === 'disputed') meta.push('Reviewers disagree');
-        var words = h('div', { className: 'dv-review-words' }, [
-          h('span', { className: 'dv-review-name', text: statement }),
-          meta.length ? h('span', { className: 'dv-review-meta', text: meta.join(' \u00b7 ') }) : null
-        ]);
-        rows.appendChild(h('li', { className: 'dv-item' }, [
-          words,
-          h('a', {
-            className: 'dv-link is-row', href: S.paneHref('review') || 'review.html',
-            'aria-label': 'Review: ' + statement
-          }, [h('span', { text: 'Review' }), icon('arrow')])
-        ]));
-      });
-      node.appendChild(rows);
-
-      var more = waiting.length - ROWS_LISTED;
-      if (more > 0 || atLeast) {
-        node.appendChild(h('a', {
-          className: 'dv-link', href: S.paneHref('review') || 'review.html'
-        }, [h('span', { text: more > 0 ? 'See all ' + fmt.int(waiting.length) + (atLeast ? '+' : '') : 'See the list' }), icon('arrow')]));
-      }
     }
 
     load();

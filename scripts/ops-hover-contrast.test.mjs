@@ -1234,8 +1234,8 @@ const SCAN_SELF_TEST = {
      absence must still be collected (want/not-guard), and a rule that is NOT
      a cell wash must not be collected just because its own `:not()` is
      unsatisfiable on a bare control (skip/not-empty -- the real
-     `.field-error:not(:empty)` in pane-evaluations-v2.css, which this probe
-     collected in error until the controls were made non-empty too). */
+     `.field-error:not(:empty)`, which this probe collected in error until the
+     controls were made non-empty too). */
   /* The `class` attribute in all four of its matching forms. These are the
      spellings the probe lost when dress() overwrote `class` instead of
      merging into it: the `tbl` marker went with the assignment, so the

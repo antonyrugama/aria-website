@@ -837,13 +837,13 @@ test('a pane with no module on the page says it is not built, and names the wave
 
 /* The line under the title is the pane's question, a dated line the pane writes
    for itself (`datedHead`), or nothing (`plainHead`). R54 dropped the question
-   from Human review and Problems because the title and the tabs already say
+   from Problems because the title and the tabs already say
    where you are; the question stays in the registry for the card a pane with
    no module draws and for the tour. */
 test('a plain-headed pane draws its title and no line under it, and every other still draws its question', async () => {
   const registry = registryOnly();
   const plain = Object.keys(registry.PANES).filter((id) => registry.PANES[id].plainHead);
-  assert.deepEqual(plain.sort(), ['problems', 'review'],
+  assert.deepEqual(plain, ['problems'],
     'the panes that stand without a line under the title changed; say which ones should');
 
   for (const id of plain) {

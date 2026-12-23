@@ -1085,26 +1085,6 @@ const RUNS = {
   truncated: false
 };
 
-const REVIEW_ITEM = {
-  reviewItemId: 'review-item.browser-training',
-  outcomeDigest: 'a'.repeat(64),
-  criterionDigest: 'b'.repeat(64),
-  resultDigest: 'c'.repeat(64),
-  status: 'open',
-  rubric: {
-    statement: 'Judge the rubric only.',
-    grading: { method: 'qualified_human' },
-    authority: { domain: 'training' }
-  },
-  evidence: {
-    outcomePreview: 'sha256:' + 'a'.repeat(64),
-    evidenceRefs: ['synthetic.browser.review'],
-    comments: ['Synthetic browser review fixture.']
-  },
-  redactions: ['candidateIdentity', 'baselineIdentity', 'modelFamily', 'modelConfig'],
-  labelCounts: { submitted: 0, disputes: 0, adjudications: 0 }
-};
-
 /* The last day, listed in full: 25 finished runs, none cancelled, one failed.
    Aria AI draws its chart and its per-job table from the list itself, and only
    when the list adds up to the summary, so a summary over a two-run list would
@@ -1228,18 +1208,6 @@ const RUNS_HEALTH = Object.assign({}, RUNS_DAY, {
   ]
 });
 
-/* What is waiting for a person to rate it: three open items, the first being
-   the one the review pane's own markers are taken from. */
-const REVIEW_QUEUE = [
-  REVIEW_ITEM,
-  { ...REVIEW_ITEM, reviewItemId: 'review-item.browser-nutrition',
-    rubric: { ...REVIEW_ITEM.rubric, statement: 'Judge whether the meal swap keeps the protein target.',
-      authority: { domain: 'nutrition' } } },
-  { ...REVIEW_ITEM, reviewItemId: 'review-item.browser-photo',
-    rubric: { ...REVIEW_ITEM.rubric, statement: 'Judge whether the portion estimate matches the photo.',
-      authority: { domain: 'nutrition' } } }
-];
-
 const RUN_REVEAL = {
   jobId: '22222222-2222-4222-8222-222222222222',
   jobType: 'video_analysis',
@@ -1335,9 +1303,8 @@ const schoolDetail = (id) => {
    or empty state and present in its drawn one, and is taken off the fixture
    above wherever the pane prints a fixture value verbatim.
 
-   What these do NOT prove: Aria quality and Look up a user read nothing until
-   something is submitted, so their markers pin the pane's own static prose and
-   nothing more. People and usage is answered above with an empty envelope, so
+   What these do NOT prove: Look up a user reads nothing until something is
+   submitted, so its marker pins the pane's own static prose and nothing more. People and usage is answered above with an empty envelope, so
    its marker pins that card rather than a populated one.
 
    A pane that changes these words turns both checks red. That is the
@@ -1380,8 +1347,6 @@ const PROOF = {
      Application compute is "Compute"), so the markers are those names: the
      largest row and the smallest of the stub's five. */
   spend: ['AI & models', 'Compute'],
-  evals: ['Check a dataset declaration', 'Quarantine evidence'],
-  review: [REVIEW_ITEM.rubric.statement],
   releases: [RELEASES.sources[0].label, RELEASES.sources[1].label],
   users: ['Nothing looked up yet'],
   /* The list's own count line and the first school's name, neither of which
@@ -1538,19 +1503,6 @@ function stub(pathname, search, options = {}) {
   }
   if (pathname.startsWith('/api/ops/summary')) return { data: SUMMARY };
   if (pathname.startsWith('/api/ops/releases')) return { data: RELEASES };
-  if (pathname.startsWith('/api/ops/seval/admin/reviews/items/')) {
-    return { data: {
-      ...REVIEW_ITEM,
-      reviewerState: { submittedOwnLabel: false, otherLabelsVisible: false },
-      correction: { activeReviewId: null },
-      adjudication: { visible: false, eligible: false, reason: 'not_disputed' },
-      labels: [],
-      adjudications: []
-    } };
-  }
-  if (pathname.startsWith('/api/ops/seval/admin/reviews/queue')) {
-    return { data: { items: REVIEW_QUEUE, partial: false, omissions: [] } };
-  }
   if (pathname.startsWith('/api/ops/admins')) return { data: ADMINS };
   if (pathname === '/api/ops/settings/sessions') return { data: SESSION_SETTINGS };
   if (pathname.startsWith('/api/ops/sessions')) return { data: SESSIONS };
@@ -1585,5 +1537,5 @@ function stub(pathname, search, options = {}) {
 export {
   NOW, ago, ahead, MINUTE, HOUR, DAY, utcDay,
   ADMIN, SESSION, NARROW_BADGE, RULES, JOBS, SUMMARY, RELEASES, SCHOOL_ROWS, SCHOOLS_LIST, schoolDetail,
-    ADMINS, SESSIONS, SESSION_SETTINGS, AUDIT, USER_LOOKUP, USER_DETAIL, GUARDIAN_LINKS, USER_LOOKUP_MANY, USER_LOOKUP_NONE, USER_DETAIL_PARTIAL, USER_REF, INTEGRATIONS, RETENTION, COST_CATEGORIES, COSTS, COSTS_NOT_PUBLISHED, PROBLEM, PROBLEM_CALM, RUNS, RUNS_DAY, RULES_HEALTH, JOBS_HEALTH, RUNS_HEALTH, REVIEW_QUEUE, USAGE, USAGE_WEEK, USAGE_READY, USAGE_WEEK_READY, GROWTH, growthAnswer, RUN_REVEAL, WEARABLE_SYNC, WEARABLE_SYNC_RECORDED, shiftWearableSync, REVIEW_ITEM, PROOF, MODERATION_REPORTS, HOSTILE_MODERATION_TEXT, stub
+    ADMINS, SESSIONS, SESSION_SETTINGS, AUDIT, USER_LOOKUP, USER_DETAIL, GUARDIAN_LINKS, USER_LOOKUP_MANY, USER_LOOKUP_NONE, USER_DETAIL_PARTIAL, USER_REF, INTEGRATIONS, RETENTION, COST_CATEGORIES, COSTS, COSTS_NOT_PUBLISHED, PROBLEM, PROBLEM_CALM, RUNS, RUNS_DAY, RULES_HEALTH, JOBS_HEALTH, RUNS_HEALTH, USAGE, USAGE_WEEK, USAGE_READY, USAGE_WEEK_READY, GROWTH, growthAnswer, RUN_REVEAL, WEARABLE_SYNC, WEARABLE_SYNC_RECORDED, shiftWearableSync, PROOF, MODERATION_REPORTS, HOSTILE_MODERATION_TEXT, stub
 };

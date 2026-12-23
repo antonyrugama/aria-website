@@ -516,8 +516,11 @@ const SERIES_PAIRS_FLOOR = 1;
 const REQUIRED_REAL = ['warn', 'bad'];
 
 const THEMES = ['dark', 'light'];
-const PANES = ['alerts', 'problems', 'usage', 'evaluations', 'jobs-live', 'releases',
+const PANES = ['alerts', 'problems', 'usage', 'jobs-live', 'releases',
   'run-history', 'settings', 'spend', 'users'];
+/* The page the synthetic tones are built in. Any pane that draws no meter of
+   its own will do; the tones sit above its content. */
+const SYNTHETIC_HOST = 'releases';
 const STATES = ['live', 'loading', 'empty', 'degraded'];
 const VIEWPORT = { width: 1440, height: 1000 };
 
@@ -739,7 +742,7 @@ async function readCard(box, fillL) {
    - Usage live and degraded: five meters with document tops y=1193.4 to
      1366.4 and centres y=1196.4 to 1369.4. Its loading and empty states had
      only zero-area meter nodes. No other pane drew a meter in the sweep.
-   - The four synthetic Evaluations meters start at y=44, 82, 120 and 158
+   - The four synthetic meters start at y=44, 82, 120 and 158
      (centres 47, 85, 123 and 161), including with forced colors.
    - On three live Usage meters per theme, all 60 unscrolled
      `captureBeyondViewport: true` shots agreed pixel for pixel with scrolled
@@ -939,13 +942,13 @@ for (const theme of THEMES) {
     for (const state of STATES) readings.push(...await measurePane(pane, state, theme));
   }
 
-  await navigate(`${origin}/ops/evaluations.html`);
-  synthetic.push(...(await measurePane('evaluations', 'live', theme, { synthetic: true }))
+  await navigate(`${origin}/ops/${SYNTHETIC_HOST}.html`);
+  synthetic.push(...(await measurePane(SYNTHETIC_HOST, 'live', theme, { synthetic: true }))
     .filter((r) => r.synthetic));
 
   await forcedColors(true);
-  await navigate(`${origin}/ops/evaluations.html`);
-  forced.push(...await measurePane('evaluations', 'live', theme, { synthetic: true }));
+  await navigate(`${origin}/ops/${SYNTHETIC_HOST}.html`);
+  forced.push(...await measurePane(SYNTHETIC_HOST, 'live', theme, { synthetic: true }));
   await forcedColors(false);
 }
 
@@ -1256,7 +1259,7 @@ test('no two series colours on the board collapse into the same fill colour', ()
 });
 
 
-/* Measured before the fix, on evaluations.html: under forced-colors the fill's
+/* Measured before the fix: under forced-colors the fill's
    `background-image` resolves to `none` and its `box-shadow` to `none`, and
    its background-color was already `rgba(0,0,0,0)`. Those were its entire
    appearance, so the bar painted NOTHING -- it lost the value, not just the

@@ -244,11 +244,7 @@ body.is-booting .skip, body.is-failed .skip { display: none; }
 }
 .modal-card .field-input:hover { box-shadow: inset 0 0 0 1px var(--cyan); }
 /* A real outline, not only a box-shadow ring: a shadow is dropped entirely in
-   forced-colors mode. pane-evaluations-v2.css declares its own bare
-   `.field-input:focus-visible` ring and this rule outranks it on that page:
-   verified by hand, NOT by the suite, since the outranking sweep in
-   scripts/ops-shell-pane-v2.test.mjs skips interaction pseudos. Both rules
-   now declare the same outline. Drawn in --cyan-ink, the shared ring's ink:
+   forced-colors mode. Drawn in --cyan-ink, the shared ring's ink:
    in light --cyan is #0891B2, the value aria.css carried down to clear SC
    1.4.11's 3:1 (Stadiora/Aria#10649, #10650). The offset is negative for the
    reason pane-settings-v2.css gives for `.modal-input`: at a small positive

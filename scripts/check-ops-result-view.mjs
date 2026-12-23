@@ -54,12 +54,11 @@
    All ten are on the v2 bootstrap — #65 moved Cloud costs, the last one — and
    every one of them is judged through the same door.
 
-   HOW A RESULT VIEW IS REACHED. Eight panes reach one from their own boot
+   HOW A RESULT VIEW IS REACHED. Every pane but one reaches it from its own boot
    read, answered here by a stub that sends populated figures rather than the
-   empty envelopes the other sweeps send. Two need an operator: Look up a user
-   is driven through a lookup and then a pick, and Aria quality through a
-   dataset validation. Every pane is then required to prove it got there: the
-   RESULT_PROOF table names strings that only that pane's result view draws,
+   empty envelopes the other sweeps send. One needs an operator: Look up a user
+   is driven through a lookup and then a pick. Every pane is then required to
+   prove it got there: the RESULT_PROOF table names strings that only that pane's result view draws,
    they are checked BEFORE the pane is counted as judged, and the count is
    asserted at the end. A pane that draws a failure card is a named failure,
    never a silent pass.
@@ -99,9 +98,7 @@
      recorded that CDP does not enumerate `aria-current` on any node.
    - **A result view nobody drives.** Each pane is taken to ONE result view.
      Look up a user is measured with a match picked; a reveal, a support action
-     and the danger zone are not opened. Aria quality is measured with a
-     dataset declaration validated; evidence quarantine and the approval
-     workflow are submitted by nobody. Every other pane is measured in the one
+     and the danger zone are not opened. Every other pane is measured in the one
      state its stubbed read produces.
    - **A class judged per page, not per site.** A class is reached, or not,
      across all of its sites together: one site a rule can reach is enough for
@@ -832,27 +829,7 @@ const RUNS_DAY = {
   }
 };
 
-const REVIEW_ITEM = {
-  reviewItemId: 'review-item.browser-training',
-  outcomeDigest: 'a'.repeat(64),
-  criterionDigest: 'b'.repeat(64),
-  resultDigest: 'c'.repeat(64),
-  status: 'open',
-  rubric: {
-    statement: 'Judge the rubric only.',
-    grading: { method: 'qualified_human' },
-    authority: { domain: 'training' }
-  },
-  evidence: {
-    outcomePreview: 'sha256:' + 'a'.repeat(64),
-    evidenceRefs: ['synthetic.browser.review'],
-    comments: ['Synthetic browser review fixture.']
-  },
-  redactions: ['candidateIdentity', 'baselineIdentity', 'modelFamily', 'modelConfig'],
-  labelCounts: { submitted: 0, disputes: 0, adjudications: 0 }
-};
-
-function stub(pathname, body, query) {
+function stub(pathname, query) {
   if (pathname.startsWith('/api/ops/auth/refresh') || pathname.startsWith('/api/ops/auth/login')) {
     return { data: {
       accessToken: 'stub-access', expiresIn: 900, refreshToken: 'stub-refresh-2',
@@ -901,19 +878,6 @@ function stub(pathname, body, query) {
   /* The commissions router answers the bare payload too. */
   const commissions = commissionsStub(pathname, '', {});
   if (commissions) return commissions;
-  if (pathname.startsWith('/api/ops/seval/admin/reviews/items/')) {
-    return { data: {
-      ...REVIEW_ITEM,
-      reviewerState: { submittedOwnLabel: false, otherLabelsVisible: false },
-      correction: { activeReviewId: null },
-      adjudication: { visible: false, eligible: false, reason: 'not_disputed' },
-      labels: [],
-      adjudications: []
-    } };
-  }
-  if (pathname.startsWith('/api/ops/seval/admin/reviews/queue')) {
-    return { data: { items: [REVIEW_ITEM], partial: false, omissions: [] } };
-  }
   if (pathname.startsWith('/api/ops/admins')) return { data: ADMINS };
   if (pathname.startsWith('/api/ops/sessions')) return { data: SESSIONS };
   if (pathname.startsWith('/api/ops/audit')) return { data: AUDIT };
@@ -924,29 +888,6 @@ function stub(pathname, body, query) {
     return { data: Object.assign({}, DETAIL,
       { reference: decodeURIComponent(pathname.split('/').pop()) }) };
   }
-  /* The operations transport echoes the request it is answering: the pane
-     refuses a response whose requestId or operationId is not the one it
-     asked about, which is the check that stops a stale answer painting over
-     a newer question. */
-  if (pathname.startsWith('/api/ops/seval/operations')) {
-    const req = body || {};
-    return {
-      schemaVersion: 'seval.operation.response.v1',
-      requestId: req.requestId,
-      operationId: req.operationId,
-      status: 'success',
-      exitCode: 0,
-      resource: {
-        type: 'seval.dataset-validation',
-        id: req.requestId,
-        revision: 1,
-        value: {
-          valid: true, issues: [],
-          digests: [{ datasetId: 'dataset.example', revision: 1, sha256: 'b'.repeat(64) }]
-        }
-      }
-    };
-  }
   return { data: {} };
 }
 
@@ -954,8 +895,8 @@ function stub(pathname, body, query) {
 
 /* What a pane needs an operator to do before it has a result to judge.
 
-   Eight panes need nothing: their boot read answers with figures and the
-   result view is what lands. The two below are forms, and their landing state
+   Most panes need nothing: their boot read answers with figures and the
+   result view is what lands. The one below is a form, and its landing state
    — which is all any other rendered guard has ever measured — is a pane with
    no result in it at all.
 
@@ -997,30 +938,6 @@ const DRIVE = {
     picks[0].click();
     await new Promise((r) => setTimeout(r, ${STEP_MS}));
     return 'looked up ath_2277 and picked the first of ' + picks.length + ' matches';
-  })()`,
-  evals: `(async () => {
-    const input = document.getElementById('dataset-input');
-    if (!input) return 'no dataset form on the page';
-    input.value = JSON.stringify({
-      schemaVersion: 'seval.dataset.v1',
-      datasets: [{ datasetId: 'dataset.example', revision: 1, cases: [] }],
-      fixtureDigests: []
-    });
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.closest('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    await new Promise((r) => setTimeout(r, ${STEP_MS}));
-    return 'validated a dataset declaration';
-  })()`,
-  review: `(async () => {
-    const deadline = Date.now() + ${STEP_MS} * 8;
-    while (!Array.from(document.querySelectorAll('button')).some((button) => /^Review$/.test(button.textContent || '')) && Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 50));
-    }
-    const button = Array.from(document.querySelectorAll('button')).find((candidate) => /^Review$/.test(candidate.textContent || ''));
-    if (!button) return 'the review queue drew no review button';
-    button.click();
-    await new Promise((r) => setTimeout(r, ${STEP_MS}));
-    return 'opened a review item';
   })()`
 };
 
@@ -1029,15 +946,14 @@ const DRIVE = {
 /* One or more strings that only a pane's RESULT view draws.
 
    This is the gate the other sweeps' equivalent could not be: theirs proves a
-   pane drew ITSELF rather than a failure card, and for two of the panes it
+   pane drew ITSELF rather than a failure card, and for Look up a user it
    pins static prose from a form with no result in it. Where a pane prints a
    fixture value verbatim, the strings are taken off the fixtures above, so
    they are absent from the landing state, absent from an empty state, and
-   absent from a failure card by construction. Three are the pane's own words
-   instead — 'Declarations valid' on Aria quality, and 'Access record' and
-   'Selected' on Look up a user — so their absence before a result is a
-   property of those panes, stated in the notes beside them, and not
-   something the fixture guarantees.
+   absent from a failure card by construction. Two are the pane's own words
+   instead — 'Access record' and 'Selected' on Look up a user — so their
+   absence before a result is a property of that pane, stated in the notes
+   beside them, and not something the fixture guarantees.
 
    Checked BEFORE the pane is counted as judged. A guard that judges zero
    pages passes, and a guard that counts a landing state as a result view is
@@ -1066,13 +982,8 @@ const RESULT_PROOF = {
   analytics: ['1,061', '8,430', USAGE.apps[1].label],
   usage: ['1,061', '8,430', USAGE.apps[1].label],
   spend: [COST_ROWS[0].label, COST_ROWS[2].label],
-  /* Only the answered validation draws these: the digest the stub sent back
-     and the sentence the pane writes for a valid declaration. */
-  evals: ['Declarations valid', 'b'.repeat(64)],
-  /* The day's runs, which only the by-job table prints, and the title of the
-     review item the queue holds, which only the review list prints. */
-  delivery: [RUNS.runs[1].type.label, REVIEW_ITEM.rubric.statement],
-  review: [REVIEW_ITEM.evidence.evidenceRefs[0], REVIEW_ITEM.evidence.outcomePreview],
+  /* The day's runs, which only the by-job table prints. */
+  delivery: [RUNS.runs[1].type.label],
   releases: [RELEASES.sources[0].label, RELEASES.adoption.buckets[0].label],
   /* Nothing here is on the page until a lookup has answered AND a match has
      been picked: the masked address comes off the account record the pick
@@ -1170,7 +1081,6 @@ const EXPECTED_PAIRS = {
      so deleting `resourceGroup` and `service` from the fixture takes this to
      0 and fails the run; deleting `service` alone leaves it at 1. */
   spend: 1,
-  evals: 0,
   /* Two pairs, one per platform the fixture sends: the rollout rail's current
      stage carries aria-current="step" (ops/assets/pane-releases.js:563) and
      the stages either side of it do not. Both iOS and Android draw a rail, so
@@ -1179,7 +1089,6 @@ const EXPECTED_PAIRS = {
   /* The picked row's aria-current against the unpicked row, and the pick
      control's aria-pressed against the other row's control. */
   users: 2,
-  review: 0,
   /* The list draws no pair of states that differ in one attribute: a row is a
      link, and the page has no selected row or toggle. */
   schools: 0,
@@ -1496,14 +1405,8 @@ const PREFLIGHT = [
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
   if (url.pathname.startsWith('/api/')) {
-    let raw = '';
-    req.on('data', (chunk) => { raw += chunk; });
-    req.on('end', () => {
-      let body = null;
-      try { body = raw ? JSON.parse(raw) : null; } catch { /* not a JSON body */ }
-      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify(stub(url.pathname, body, url.searchParams)));
-    });
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(stub(url.pathname, url.searchParams)));
     return;
   }
   const abs = path.join(ROOT, decodeURIComponent(url.pathname));

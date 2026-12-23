@@ -9,9 +9,9 @@
  * POSITIVE `outline-offset` -- the shape that measured 1.x:1 in #10649/#10650
  * /#10651 and forced PR #85 to suppress `.btn-primary`'s halo outright.
  *
- * `scripts/ops-focus-indicator.test.mjs` sweeps `/ops/shell-v2.html` and
- * `/ops/evaluations.html` only. Neither page carries this rule, and that file
- * records it in its own NOT COVERED list as unmeasured. So the claim in #10721
+ * `scripts/ops-focus-indicator.test.mjs` sweeps `/ops/shell-v2.html` only. That
+ * page does not carry this rule, and that file records it in its own NOT
+ * COVERED list as unmeasured. So the claim in #10721
  * was a reading of the source, not a measurement -- and PR #97 is the standing
  * lesson that a source reading is not a measurement: it found that #5501's
  * numbers no longer reproduced on what ships, and shipped the instrument

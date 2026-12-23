@@ -74,8 +74,6 @@ const PANES = [
   { pane: 'commissions', url: '/ops/commissions.html', title: 'Coach commissions' },
   { pane: 'spend', url: '/ops/spend.html', title: 'Money' },
   { pane: 'delivery', url: '/ops/delivery.html', title: 'Delivery' },
-  { pane: 'review', url: '/ops/review.html', title: 'Human review' },
-  { pane: 'evals', url: '/ops/evaluations.html', title: 'More' },
   { pane: 'releases', url: '/ops/releases.html', title: 'Releases' },
   { pane: 'users', url: '/ops/users.html', title: 'Look up a user' },
   { pane: 'settings', url: '/ops/settings.html', title: 'Settings' }
@@ -393,8 +391,7 @@ const PAGE_HELPERS = `
     /* A DISABLED CONTROL IS NOT A REACHABILITY DEFECT. The browser is right
        to skip it, and counting it as unreachable blames the page for
        obeying the spec. Disabled is inherited: a disabled <fieldset>
-       disables every control inside it, which is exactly how the three
-       production-authority fields on Evaluations are turned off. */
+       disables every control inside it. */
     disabled: (el) => {
       for (let n = el; n; n = n.parentElement) {
         if (n.disabled === true) return true;
@@ -818,8 +815,8 @@ for (const p of PANES) {
       (s.key === 'DOCUMENT' || (stops.length > 2 && s.key === stops[0].key))));
     /* THE WHOLE WALK, NOT A PREFIX OF IT. This was `Math.min(core.length, 12)`
        and the document still said "Shift+Tab is the exact inverse of Tab".
-       Eight of twenty walks hit that cap. On evals/desktop -- 46 stops, the
-       biggest pane here -- the 11 presses covered the skip link, the ten rail
+       Eight of twenty walks hit that cap. On evals/desktop (a pane since
+       removed) -- 46 stops, the biggest then -- the 11 presses covered the skip link, the ten rail
        items and the theme toggle: identical markup on all ten panes, and not
        one control of the pane's own content. A reverse-order defect injected
        at stop 11 was caught and the SAME defect at stop 12 was not. A prefix
