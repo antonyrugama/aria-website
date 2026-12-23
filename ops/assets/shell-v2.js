@@ -77,8 +77,7 @@
        these are labelled as samples rather than left looking like figures. */
     badges: {
       alerts: { label: '3', tone: 'hot', description: 'sample count' },
-      spend: { label: '88%', tone: 'warm', description: 'sample figure' },
-      evals: { label: 'soon', tone: 'soon' }
+      spend: { label: '88%', tone: 'warm', description: 'sample figure' }
     },
     lookup: { href: 'users.html' },
     account: {

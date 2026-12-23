@@ -208,7 +208,7 @@ font-src = 'self'
 connect-src = 'self' https://api.runwitharia.com
 base-uri = 'none'
 form-action = 'none'
-pages carrying this exact policy = 20
+pages carrying this exact policy = 18
 ```
 
 What follows from wanting it this strict:
@@ -220,9 +220,9 @@ What follows from wanting it this strict:
   from the markup, is counted rather than remembered:
 
   ```claims id=csp-pages
-  pages in ops/ = 20
-  pages declaring the policy in a <meta> = 20
-  pages loading assets/theme.js = 20
+  pages in ops/ = 18
+  pages declaring the policy in a <meta> = 18
+  pages loading assets/theme.js = 18
   pages with an inline <script> = 0
   pages with a style attribute in markup = 0
   ```
@@ -293,9 +293,7 @@ ops/
   analytics.html        Growth
   usage.html            Usage detail
   spend.html            Money
-  evaluations.html      Aria AI, More: scenarios, dataset declarations, quarantine, approval and admission
-  review.html           Aria AI, Human review: rate an answer or settle a disagreement
-  delivery.html         Aria AI, Delivery: what the AI worked, and what is waiting for review
+  delivery.html         Aria AI, Delivery: what the AI worked, and what it cost
   releases.html         App releases
   schools.html          Schools: list, one school, create a school
   commissions.html      Coach commissions: decide a month, reversals, audit trail, agreement terms
@@ -327,7 +325,6 @@ ops/
     pane-analytics.js   Growth
     pane-usage.js       Usage detail
     pane-spend.js       Money
-    pane-evaluations.js scenarios, dataset validation, private quarantine import, approval handoffs and admission
     pane-releases.js    App releases
     pane-schools.js     Schools
     pane-commissions.js Coach commissions
@@ -356,7 +353,6 @@ ops/
     pane-jobs-live-v2.js     Happening now
     pane-jobs-live-v2.css    Happening now's own shapes
     job-actions-v2.js        Shared cancel and retry confirmations
-    pane-evaluations-v2.css  Aria AI More's own shapes
     pane-delivery.js         Aria AI Delivery
     pane-delivery-v2.css     Aria AI Delivery's own shapes
     pane-analytics-v2.css  Growth's own shapes
@@ -378,9 +374,9 @@ something, or a file that is deleted, is a red test rather than a stale sentence
 
 ```claims id=assets-by-page
 alerts-model.js = alerts.html, index.html, problems.html
-api.js = alerts.html, analytics.html, commissions.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, setup.html, spend.html, usage.html, users.html, wearables.html
-aria.css = alerts.html, analytics.html, commissions.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, shell-v2.html, spend.html, usage.html, users.html, wearables.html
-aria.js = alerts.html, analytics.html, commissions.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, shell-v2.html, spend.html, usage.html, users.html, wearables.html
+api.js = alerts.html, analytics.html, commissions.html, delivery.html, index.html, jobs-live.html, login.html, problems.html, releases.html, run-history.html, schools.html, settings.html, setup.html, spend.html, usage.html, users.html, wearables.html
+aria.css = alerts.html, analytics.html, commissions.html, delivery.html, index.html, jobs-live.html, problems.html, releases.html, run-history.html, schools.html, settings.html, shell-v2.html, spend.html, usage.html, users.html, wearables.html
+aria.js = alerts.html, analytics.html, commissions.html, delivery.html, index.html, jobs-live.html, problems.html, releases.html, run-history.html, schools.html, settings.html, shell-v2.html, spend.html, usage.html, users.html, wearables.html
 auth-fonts.css = login.html, setup.html
 icons.js = login.html, setup.html
 job-actions-v2.js = commissions.html, jobs-live.html, run-history.html, schools.html
@@ -396,19 +392,15 @@ pane-commissions.js = commissions.html
 pane-data.js = (no page)
 pane-delivery-v2.css = delivery.html
 pane-delivery.js = delivery.html
-pane-evaluations-v2.css = evaluations.html
-pane-evaluations.js = evaluations.html
 pane-health-v2.css = alerts.html
 pane-health.js = alerts.html
 pane-jobs-live-v2.css = jobs-live.html
 pane-jobs-live-v2.js = jobs-live.html
 pane-overview-v2.css = index.html
 pane-overview.js = index.html
-pane-registry.js = alerts.html, analytics.html, commissions.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, setup.html, spend.html, usage.html, users.html, wearables.html
+pane-registry.js = alerts.html, analytics.html, commissions.html, delivery.html, index.html, jobs-live.html, login.html, problems.html, releases.html, run-history.html, schools.html, settings.html, setup.html, spend.html, usage.html, users.html, wearables.html
 pane-releases-v2.css = releases.html
 pane-releases.js = releases.html
-pane-review-admin.css = review.html
-pane-review-admin.js = review.html
 pane-run-history-v2.css = run-history.html
 pane-run-history-v2.js = run-history.html
 pane-schools-v2.css = schools.html
@@ -425,16 +417,16 @@ pane-users-v2.css = users.html
 pane-users.js = users.html
 pane-wearables-v2.css = wearables.html
 pane-wearables-v2.js = wearables.html
-session.js = alerts.html, analytics.html, commissions.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
+session.js = alerts.html, analytics.html, commissions.html, delivery.html, index.html, jobs-live.html, login.html, problems.html, releases.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
 settings.js = settings.html
 setup.js = setup.html
-shell-pane-v2.css = alerts.html, analytics.html, commissions.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
-shell-pane-v2.js = alerts.html, analytics.html, commissions.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
+shell-pane-v2.css = alerts.html, analytics.html, commissions.html, delivery.html, index.html, jobs-live.html, problems.html, releases.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
+shell-pane-v2.js = alerts.html, analytics.html, commissions.html, delivery.html, index.html, jobs-live.html, problems.html, releases.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
 shell-v2.js = shell-v2.html
 shell.js = (no page)
-theme.js = alerts.html, analytics.html, commissions.html, delivery.html, evaluations.html, index.html, jobs-live.html, login.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, setup.html, shell-v2.html, spend.html, usage.html, users.html, wearables.html
-tour-v2.css = alerts.html, analytics.html, commissions.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
-tour.js = alerts.html, analytics.html, commissions.html, delivery.html, evaluations.html, index.html, jobs-live.html, problems.html, releases.html, review.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
+theme.js = alerts.html, analytics.html, commissions.html, delivery.html, index.html, jobs-live.html, login.html, problems.html, releases.html, run-history.html, schools.html, settings.html, setup.html, shell-v2.html, spend.html, usage.html, users.html, wearables.html
+tour-v2.css = alerts.html, analytics.html, commissions.html, delivery.html, index.html, jobs-live.html, problems.html, releases.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
+tour.js = alerts.html, analytics.html, commissions.html, delivery.html, index.html, jobs-live.html, problems.html, releases.html, run-history.html, schools.html, settings.html, spend.html, usage.html, users.html, wearables.html
 ```
 
 A file no page loads is not automatically dead: some are kept alive by the tests, which load
@@ -482,7 +474,7 @@ never did.
 
 ```claims id=v1-v2-collision
 class names declared in both ops.css and aria.css = 48
-.btn = 7 selectors in ops.css, 4 in aria.css
+.btn = 6 selectors in ops.css, 4 in aria.css
 .budget = 4 selectors in ops.css, 3 in aria.css
 .card-foot = 3 selectors in ops.css, 2 in aria.css
 .card-head = 3 selectors in ops.css, 1 in aria.css
@@ -561,8 +553,6 @@ analytics = analytics.html, shell-pane-v2.js, pane-analytics-v2.css
 spend = spend.html, shell-pane-v2.js, pane-spend-v2.css
 commissions = commissions.html, shell-pane-v2.js, pane-commissions-v2.css
 delivery = delivery.html, shell-pane-v2.js, pane-delivery-v2.css
-review = review.html, shell-pane-v2.js, pane-review-admin.css
-evals = evaluations.html, shell-pane-v2.js, pane-evaluations-v2.css
 releases = releases.html, shell-pane-v2.js, pane-releases-v2.css
 usage = usage.html, shell-pane-v2.js, pane-usage-v2.css
 schools = schools.html, shell-pane-v2.js, pane-schools-v2.css
@@ -786,34 +776,7 @@ land on an honest state rather than a zero wherever an answer carries no figure.
 
 **Settings** is built, and changes configuration rather than only reporting it — it is not the
 only pane that writes, which this file used to claim; see the derived block in the Settings
-section below. The section on it below is worth reading before the page is used. **Aria AI, More** lets
-viewers, operators and owners validate synthetic dataset declarations. Paste an input object
-containing `datasets` and `fixtureDigests`; the page supplies the operation envelope. The server
-returns manifest digests or field paths and reason codes. Editing the input clears the old
-result. Validation stores no dataset, inspects no referenced bytes, verifies no qualification
-and grants no evidence access or release approval.
-
-Owners and operators can also submit a local synthetic
-or exactly authorised production-derived file to the shared SEVAL operation. The page sends no
-credential or endpoint in request data, renders no raw evidence or storage location, and never
-describes quarantine or approval as admission, evaluation consent, training consent, access,
-export permission, or proof of de-identification.
-
-The same pane provides metadata-only approval request, lookup, and decision handoffs. Approval
-controls bind exact artifact, source, retained, request, purpose, policy, revision, and expiry
-values. Qualification is resolved server-side from an external verified record; the dashboard
-cannot provision or assert it.
-Starting another lookup clears the previous result. If it fails, only the lookup error is shown;
-each auto-filled decision request id or revision value from the invalidated result is cleared
-unless that field was manually edited. Edited decision fields are operator-owned and are
-preserved. Starting an approval request or decision also clears any older shared result;
-a later successful lookup, request, or decision displays its current result.
-
-Owners can submit the admission form for synthetic evidence only. It binds the exact artifact
-revision, source and retained digests, policy, approval request, retention and minimization
-metadata. A success renders receipt metadata only; a denial or stale binding keeps the backend
-wording visible and returns no raw content, storage URL, evaluator access, training permission,
-export grant or provider-transfer permission.
+section below. The section on it below is worth reading before the page is used.
 
 The retention field shows the browser's local timezone and submits UTC. Its default starts
 30 elapsed days ahead and uses the offset at that future instant, including DST changes,
@@ -1247,14 +1210,12 @@ pane-alerts.js = /api/ops/alerts/problems, /api/ops/alerts/problems/, /api/ops/a
 pane-analytics.js = /api/ops/growth, /api/ops/releases, /api/ops/summary, /api/ops/usage
 pane-commissions.js = /api/ops/commissions
 pane-data.js = (no route literal)
-pane-delivery.js = /api/ops/costs, /api/ops/runs, /api/ops/seval/admin/reviews/queue, /api/ops/summary
-pane-evaluations.js = /api/ops/seval/admin/datasets/, /api/ops/seval/admin/overview, /api/ops/seval/admin/scenarios/, /api/ops/seval/operations
+pane-delivery.js = /api/ops/costs, /api/ops/runs, /api/ops/summary
 pane-health.js = /api/ops/costs, /api/ops/moderation/reports
 pane-jobs-live-v2.js = /api/ops/jobs
 pane-overview.js = /api/ops/costs, /api/ops/growth, /api/ops/summary, /api/ops/usage
 pane-registry.js = (no route literal)
 pane-releases.js = /api/ops/releases
-pane-review-admin.js = /api/ops/seval/admin/reviews/adjudications, /api/ops/seval/admin/reviews/items/, /api/ops/seval/admin/reviews/labels, /api/ops/seval/admin/reviews/queue
 pane-run-history-v2.js = /api/ops/runs
 pane-schools.js = /api/ops/schools, /api/ops/users/lookup, /api/public/schools/
 pane-spend.js = /api/ops/costs, /api/ops/summary
@@ -1282,12 +1243,12 @@ decided here.
 
 Settings is owner only. It used to say here, and in the tour above, that it is "the one pane that
 can change something". That was false when it was written: Problems acknowledges and closes
-problems, People reveals a masked field, and Aria quality posts an evaluation. Derived rather
-than asserted, from the HTTP method each file spells:
+problems, and People reveals a masked field. Derived rather than asserted, from the HTTP method
+each file spells:
 
 ```claims id=write-capable-assets
-ops assets naming a write method = job-actions-v2.js, login.js, pane-alerts.js, pane-commissions.js, pane-evaluations.js, pane-review-admin.js, pane-run-history-v2.js, pane-schools.js, pane-ugc.js, pane-users.js, session.js, settings.js, setup.js
-of those, pane scripts = pane-alerts.js, pane-commissions.js, pane-evaluations.js, pane-review-admin.js, pane-run-history-v2.js, pane-schools.js, pane-ugc.js, pane-users.js
+ops assets naming a write method = job-actions-v2.js, login.js, pane-alerts.js, pane-commissions.js, pane-run-history-v2.js, pane-schools.js, pane-ugc.js, pane-users.js, session.js, settings.js, setup.js
+of those, pane scripts = pane-alerts.js, pane-commissions.js, pane-run-history-v2.js, pane-schools.js, pane-ugc.js, pane-users.js
 ```
 
 `settings.js` is the v1 script, `job-actions-v2.js` is the shared cancel/retry helper, and
@@ -1403,18 +1364,16 @@ refused sign in.
 - There is **no filter bar**. The registry gives Settings no scope, range or environment, and the
   shell draws a bar only for the filters a pane's own reads can honour.
 
-## The Aria AI panes
+## The Aria AI pane
 
-Aria AI is three pages on the v2 shell, one h1 and a row of tabs: **Delivery**
-(`delivery.html`), **Human review** (`review.html`) and **More** (`evaluations.html`). Each loads
-`aria.css`, `shell-pane-v2.css` and its own sheet. The registry gives all three the same
-`heading` and `headIcon`, so the top bar reads "Aria AI" with a violet sparkle on each tab, and
-Delivery puts the date and its `Updated` time in the slot the other panes use for the date.
+Aria AI is one page on the v2 shell: **Delivery** (`delivery.html`). It loads `aria.css`,
+`shell-pane-v2.css` and its own sheet. The registry gives it a `heading` and a `headIcon`, so
+the top bar reads "Aria AI" with a violet sparkle, and Delivery puts the date and its `Updated`
+time in the slot the other panes use for the date. With no sibling page there is no row of tabs.
 
 **Delivery** answers "is the AI working?" from three reads: `/api/ops/summary` (jobs worked and
-failed), `/api/ops/runs` (what finished, hour by hour), `/api/ops/costs` (the AI line of the
-bill) and, for owners, operators and viewers, `/api/ops/seval/admin/reviews/queue`. Nothing is
-drawn from a figure the API did not give:
+failed), `/api/ops/runs` (what finished, hour by hour) and `/api/ops/costs` (the AI line of the
+bill). Nothing is drawn from a figure the API did not give:
 
 - **Worked** is `completed` out of `completed + failed`. A cancelled run is neither.
 - The **chart** and the **By job** table are drawn only from a complete list: `truncated` is
@@ -1429,73 +1388,7 @@ drawn from a figure the API did not give:
   figures are more than twice the bill's own `publishLagHours` old, a line beside the amount
   says so, in the words the Money pane uses ("Collection failing, showing the last good
   figures", "N hours behind").
-- **Human review** lists three open items at most, with "See all" for the rest, and prints a
-  plus on the count when the queue was capped or only partly read.
 - Each read fails on its own with its own retry, so one failure does not blank the page.
-
-**Human review** is a list of answers waiting for a person. Each row is the question being
-judged, its area and whether anyone has rated it or reviewers disagree. Review opens one answer
-with its sources, what to judge it on and the ratings already given; a person rates it, or
-settles a disagreement after seeing the other ratings. The queue rows stay short; the opened
-answer shows the outcome digest and the criterion digest in full, because they name the exact
-versions being rated and the request carries them. Every action and field there is at least 44px
-tall and every line of text at least 14px, which
-`scripts/ops-review-controls-rendered.test.mjs` measures in Chrome at 390px and 1536px.
-
-**More** holds the tools an operator uses less often, under plain names: the scenario
-catalogue and its runs, checking a dataset declaration, putting evidence into quarantine, the
-qualified approval handoff and admitting synthetic evidence. Where each moved from: *Dataset
-tools* is the dataset declaration check, *Scenario catalogue* and the run list are the
-catalogue and runs, quarantine, approval and admission are unchanged. Role gates are unchanged:
-reading a prompt is owner-only, quarantine needs an operator, admission needs an owner, and the
-backend still decides each request.
-
-The page used to end with a drawing of a scoring harness filled with made-up figures, stamped
-"Invented figures". It, the stamps and the banner are gone with the figures. Nothing replaced
-them, and `scripts/ops-pane-evaluations.test.mjs` asserts that no preview, stamp, meter or
-two-decimal score has come back.
-
-**What the working forms do.** Validation takes an input object containing `datasets` and
-`fixtureDigests`; the page supplies the operation envelope. The server returns manifest digests
-or field paths and reason codes. Editing the input clears the old result. Validation stores no
-dataset, inspects no referenced bytes, verifies no qualification and grants no evidence access or
-release approval.
-
-Owners and operators see the quarantine form and can submit it. The pre-submit copy says the
-backend decides availability, quarantine answers only when private storage and authority settings
-are configured, and a refused request changes nothing except the refusal shown on the pane. The
-page still never describes quarantine as admission, evaluation consent, training consent, export
-permission, or proof of de-identification. A viewer is told in a named block that the import needs
-operator access, rather than being shown a gap where a form was.
-
-Approval lookup, request and decision forms also stay enabled. Their pre-submit copy names the
-recorded decision: under ADR 0040, approval actions stay closed until an external qualification
-issuer exists. The page cannot grant qualification; it submits and renders the backend response.
-
-Owners also see the admission form. It submits only synthetic admission metadata and approval
-identity, never raw bytes or a caller-supplied target digest. The success receipt is headed
-`Admitted, no access granted`; denial and stale-binding errors keep the backend's reason visible.
-
-The retention field shows the browser's local timezone and submits UTC. Its default starts
-30 elapsed days ahead and uses the offset at that future instant, including DST changes,
-rather than writing UTC clock text into a local-time input. The control has minute precision:
-seconds and milliseconds are omitted. A repeated fall-back hour cannot encode which occurrence
-was intended; native JavaScript parsing selects the earlier occurrence, so this is not an exact
-instant round-trip for the later occurrence. Manual edits still use the displayed local time,
-and the future-date and 90-day retention bounds are unchanged.
-
-**Where the pane departs from `docs/mocks/ops-dashboard-v2/evaluations.html`:**
-
-- **The mock's scoring harness is not built.** It was a drawing: a banner, stamped bands, a
-  score table, meters and a version list, all with made-up figures. There is no scoring code,
-  endpoint or stored score behind it, so the page ends with the real tools and nothing else.
-- **The pane is the third tab of Aria AI**, named More, and the page title is the shared
-  "Aria AI". The tools keep their forms and gates; only their titles are plainer.
-- **The page draws no filter bar.** The registry gives this pane no scope, range or
-  environment, and with no note to print the shell draws nothing where the bar would be.
-- **An admission receipt carries no chip.** Its heading says what happened,
-  `Admitted, no access granted`, and the quarantine receipt's heading says the same in its own
-  words. A status chip beside a receipt repeated the heading.
 
 ## Departures from the approved mocks
 
@@ -1719,8 +1612,8 @@ on purpose and here is why", not as "everything else is identical".
    hides the daily average and its link.
 10. **The top bar's sub is the date and "Updated HH:MM UTC"**, drawn from the summary's
     `generatedAt`, not the registry's question. The question stays in the registry for the tour.
-    Growth and Health do the same with a date alone (`datedHead`). **Problems and Human review**
-    draw their title with no line beneath it (`plainHead`), because a question the title already
+    Growth and Health do the same with a date alone (`datedHead`). **Problems** draws its
+    title with no line beneath it (`plainHead`), because a question the title already
     asks is the page saying the same thing twice. A pane with neither flag keeps the registry's
     question under its title; the mock does not say otherwise for those, so they are untouched.
 11. **Dark is the default whatever the operating system prefers.** A stored light choice wins.
@@ -2661,11 +2554,11 @@ Which of these classes any page can still draw is therefore derived rather than 
 .tag-coaches = declared in ops.css; drawn by (no page)
 .tag-mobile = declared in ops.css; drawn by (no page)
 .tag-watch = declared in ops.css; drawn by (no page)
-.callout = declared in ops.css, pane-evaluations-v2.css, pane-releases-v2.css; drawn by evaluations.html, releases.html; painted where drawn
+.callout = declared in ops.css, pane-releases-v2.css; drawn by releases.html; painted where drawn
 .callout-ai = declared in ops.css; drawn by (no page)
 .callout-crit = declared in ops.css; drawn by (no page)
 .callout-info = declared in ops.css; drawn by (no page)
-.callout-warn = declared in ops.css, pane-evaluations-v2.css; drawn by evaluations.html; painted where drawn
+.callout-warn = declared in ops.css; drawn by (no page)
 .verdict-better = declared in ops.css; drawn by (no page)
 .verdict-slightly-worse = declared in ops.css; drawn by (no page)
 .verdict-worse = declared in ops.css; drawn by (no page)
@@ -2675,7 +2568,7 @@ Which of these classes any page can still draw is therefore derived rather than 
 .reveal-note = declared in ops.css, pane-users-v2.css; drawn by users.html; painted where drawn
 .nav-count = declared in ops.css; drawn by (no page)
 .btn-danger = declared in ops.css, pane-settings-v2.css, shell-pane-v2.css; drawn by commissions.html, jobs-live.html, run-history.html, schools.html, settings.html, users.html; painted where drawn
-.field-error = declared in ops.css, pane-alerts-v2.css, pane-evaluations-v2.css, pane-review-admin.css, pane-users-v2.css; drawn by evaluations.html, login.html, problems.html, review.html, setup.html, users.html; painted where drawn
+.field-error = declared in ops.css, pane-alerts-v2.css, pane-users-v2.css; drawn by login.html, problems.html, setup.html, users.html; painted where drawn
 ```
 
 Three lines in that block are worth reading twice:
@@ -2689,13 +2582,10 @@ Three lines in that block are worth reading twice:
   live pairing is unmeasured by anything in the tree. That is a gap, stated as one rather than
   closed with a pointer at a guard
   that does not look.
-- **Two classes were written with nothing behind them, and are not any more.** `.masked` and
-  `.callout-warn` were both tokens whose rule stayed in `ops.css` when their pane moved to v2,
-  so the page that wrote them loaded no sheet declaring them. `aria-website#83` gave
-  `pane-users-v2.css` a `.locked.masked` rule and `aria-website#84` gave `pane-evaluations-v2.css`
-  a `.callout-warn` rule, and both lines now read `painted where drawn`. **Nothing in this
-  section was edited to say so either time** — the block is derived, so each sibling merge moved
-  its own line, and this PR found out both times by running red on a rebase.
+- **`.masked` was written with nothing behind it, and is not any more.** Its rule stayed in
+  `ops.css` when its pane moved to v2, so the page that wrote it loaded no sheet declaring it.
+  `aria-website#83` gave `pane-users-v2.css` a `.locked.masked` rule, and the line now reads
+  `painted where drawn`. The block is derived, so that merge moved the line by itself.
 - **`.field-error` is drawn on four pages and painted on all four.** It is the one pairing in
   this record that is still live rather than historical, which is why the 5.321 figure below is
   a measurement of the sign-in and setup pages as they stand and not of a page that is gone.
@@ -2981,10 +2871,7 @@ Summarising a list like this in a sentence is how the result-view row came to
 carry seven of nine.
 
 A heading is not the bullet. A bullet that names two blind spots in two bold
-spans contributes only its first, and `check-ops-narrow-overflow.mjs` has one:
-**Look up a user is measured before any lookup** also covers **Aria quality
-before any operation is submitted**, and only the first of those two is a line
-below. Telling a second heading from ordinary body emphasis needs the English
+spans contributes only its first. Telling a second heading from ordinary body emphasis needs the English
 parsed, so this does not try — each guard instead ends with an exact **count of
 the bold spans beyond the first, summed over its bullets**. Summed, not counted
 per bullet: a per-bullet tally is a boolean, and a third span added to a bullet
@@ -3067,7 +2954,7 @@ check-ops-narrow-overflow.mjs = Anything out of the document's flow, and anythin
 check-ops-narrow-overflow.mjs = Sub-pixel overflow.
 check-ops-narrow-overflow.mjs = Every width that is not 375px, 360px or 320px.
 check-ops-narrow-overflow.mjs = ops/login.html and ops/setup.html.
-check-ops-narrow-overflow.mjs = (bold spans beyond the first, summed: 3)
+check-ops-narrow-overflow.mjs = (bold spans beyond the first, summed: 2)
 check-ops-narrow-overflow.mjs = (lines that open like a blind-spot heading: 2)
 check-ops-result-view.mjs = One width, 1280px.
 check-ops-result-view.mjs = Contrast.
@@ -3168,7 +3055,7 @@ lines short — which is why none of them are typed any more.
 scripts/check-ops-contrast.mjs "NOT COVERED, on purpose — this is the list of exclusions decided, not an" = line 2598
 scripts/check-ops-shell-v2.mjs "What it does NOT measure: an ink that resolves to a real colour but is too" = line 585
 ops/assets/pane-usage.js "`features.coverageNote` carries two facts" = line 1044
-ops/assets/pane-registry.js "Custom is deliberately not offered, for the same reason as Cloud costs" = line 277
+ops/assets/pane-registry.js "Custom is deliberately not offered, for the same reason as Cloud costs" = line 263
 ops/assets/pane-releases.js "The chip carries the share and nothing else" = line 179
 ops/assets/pane-releases-v2.css "The chip holds the share and nothing else" = line 208
 ops/assets/pane-users.js "Health data has no reveal control at all, and no row. Not a disabled" = line 21
@@ -3431,9 +3318,8 @@ the worked example — they live in an array inside a template literal evaluated
 so they stay prose and stay unproven. A guard's **blind spots** are the leading bold run of each
 bullet under a NOT COVERED heading that opens its own line, reassembled across wrapped lines, so
 **a second blind spot named in a second bold span of the same bullet is not a line here** —
-`check-ops-narrow-overflow.mjs` carries such spans, and in one of them the second span is a second
-blind spot, Aria quality before any operation is submitted. How many bullets carry one is not
-written here: the block binds the SUM, so a span moved from one bullet to another would leave a
+`check-ops-narrow-overflow.mjs` carries such spans. How many bullets carry one is not written
+here: the block binds the SUM, so a span moved from one bullet to another would leave a
 per-bullet count false and the bound number unchanged. What is bound instead is the exact
 **count of the spans beyond the first, summed** per guard, so the second span cannot arrive or
 leave unseen even though it is not named; a bolded word in a bullet's body moves that count too,

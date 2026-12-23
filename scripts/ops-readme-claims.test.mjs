@@ -915,9 +915,8 @@ const BLIND_SPOT_HEADING =
    What this reads is the leading BOLD RUN of each bullet, so a bullet that
    names two blind spots in two bold spans contributes only its first, and a
    bullet with no bold opener is reported as one rather than skipped. That is a
-   real gap and not a theoretical one: check-ops-narrow-overflow.mjs's "Look up
-   a user" bullet also covers Aria quality, and only the first of the two is a
-   line here. Rather than parse the English that distinguishes a second heading
+   real gap and not a theoretical one: a bullet that covers two panes in two
+   bold spans has only the first of them as a line here. Rather than parse the English that distinguishes a second heading
    from ordinary body emphasis, every guard ends with a COUNT of the bold spans
    beyond the first, SUMMED over its bullets. Summed rather than per-bullet:
    counting bullets-with-more-than-one is a boolean, and a third span added to a

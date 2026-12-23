@@ -19,11 +19,8 @@
        bill's collector has failed or is off or its figures are old, because a
        `ready` bill can be the amounts of the last good poll and the page's
        "Updated" stamp is the summary's;
-     - the review count is what is waiting, a floor when the queue was cut,
-       and a queue nobody could read is a failed read and never "nothing";
      - each read fails and retries by itself, and an older answer that arrives
-       after a newer ask draws nothing;
-     - a role the queue route refuses never asks it.
+       after a newer ask draws nothing.
 
    Every test here has a published mutation in the pull request: the exact
    file and the exact original line whose removal or inversion makes that
@@ -132,23 +129,10 @@ function costsFixture(over) {
   }), over);
 }
 
-const item = (n, status, statement) => ({
-  reviewItemId: 'item-' + n, status,
-  rubric: { statement: statement || 'Statement ' + n, authority: { domain: 'training' } },
-});
-
-function queueFixture(over) {
-  return edit(() => ({
-    items: [item(1, 'open'), item(2, 'disputed'), item(3, 'open'), item(4, 'open'), item(5, 'closed')],
-    partial: false, omissions: [],
-  }), over);
-}
-
 const ENDPOINTS = {
   summary: '/api/ops/summary',
   runs: '/api/ops/runs',
   costs: '/api/ops/costs',
-  queue: '/api/ops/seval/admin/reviews/queue',
 };
 
 const boom = (message) => Object.assign(new Error(message || 'The server did not answer.'), { code: 'http_500' });
@@ -187,7 +171,6 @@ async function boot(options) {
     [ENDPOINTS.summary]: opts.summary === undefined ? summaryFixture() : opts.summary,
     [ENDPOINTS.runs]: opts.runs === undefined ? runsFixture() : opts.runs,
     [ENDPOINTS.costs]: opts.costs === undefined ? costsFixture() : opts.costs,
-    [ENDPOINTS.queue]: opts.queue === undefined ? queueFixture() : opts.queue,
   };
 
   const dom = makeDom({ tokens: TOKENS, href: 'https://ops.example.invalid/ops/delivery.html' });
@@ -276,25 +259,17 @@ const tableRows = (dom) => findAll(section(dom, 'byjob'), (n) => n.tagName === '
 
 /* ============================== the reads ============================== */
 
-test('the pane asks for the four reads it draws from, with the questions it means to ask', async () => {
+test('the pane asks for the three reads it draws from, with the questions it means to ask', async () => {
   const dom = await boot();
   const asked = (endpoint) => dom.calls.filter((c) => c.endpoint === endpoint);
 
   assert.deepEqual([...new Set(dom.calls.map((c) => c.endpoint))].sort(), Object.values(ENDPOINTS).sort(),
-    'Delivery should ask for exactly these four reads and no others');
+    'Delivery should ask for exactly these three reads and no others');
   for (const endpoint of Object.values(ENDPOINTS)) {
     assert.equal(asked(endpoint).length, 1, endpoint + ' should be asked once on load');
   }
   assert.deepEqual({ ...asked(ENDPOINTS.runs)[0].query }, { range: '24h', limit: 200 });
   assert.deepEqual({ ...asked(ENDPOINTS.costs)[0].query }, { range: 'month' });
-});
-
-test('a role the review queue refuses never asks for it and draws no review section', async () => {
-  const dom = await boot({ role: 'support' });
-  assert.equal(dom.calls.filter((c) => c.endpoint === ENDPOINTS.queue).length, 0,
-    'the queue was asked for by a role that may not read it');
-  assert.equal(section(dom, 'review'), null, 'a review section was drawn for a role that may not read it');
-  assert.ok(section(dom, 'byjob'), 'the rest of the page should still be drawn');
 });
 
 /* ============================ worked, and the day ======================= */
@@ -573,55 +548,11 @@ test('a bill is called behind once its own publishing cycle is missed twice over
   assert.match(notes(both)[1], /behind$/);
 });
 
-/* ============================== human review ============================ */
-
-test('review counts what is waiting, lists three, and says so when the count is a floor', async () => {
-  const dom = await boot();
-  const review = section(dom, 'review');
-  assert.deepEqual(wordsOf(review, 'dv-count'), ['4 open'], 'a closed item was counted');
-  assert.deepEqual(wordsOf(review, 'dv-review-name'), ['Statement 1', 'Statement 2', 'Statement 3']);
-  assert.deepEqual(wordsOf(review, 'dv-review-meta'), ['Training', 'Training \u00b7 Reviewers disagree', 'Training']);
-  assert.deepEqual(findAll(review, (n) => n.tagName === 'A').map(allText), ['Review', 'Review', 'Review', 'See all 4']);
-
-  const four = await boot({ queue: queueFixture((q) => { q.items = q.items.slice(0, 3); }) });
-  assert.equal(findAll(section(four, 'review'), (n) => n.tagName === 'A' && /See/.test(allText(n))).length, 0,
-    'a link to the rest was drawn when there is no rest');
-
-  const cut = await boot({ queue: queueFixture((q) => { q.partial = true; }) });
-  assert.deepEqual(wordsOf(section(cut, 'review'), 'dv-count'), ['4+ open']);
-  assert.deepEqual(findAll(section(cut, 'review'), (n) => n.tagName === 'A').map(allText).slice(-1), ['See all 4+']);
-
-  const omitted = await boot({ queue: queueFixture((q) => { q.omissions = [{ source: 'labels' }]; }) });
-  assert.deepEqual(wordsOf(section(omitted, 'review'), 'dv-count'), ['4+ open']);
-
-  const capped = await boot({ queue: queueFixture((q) => { q.items = Array.from({ length: 200 }, (_, i) => item(i, 'open')); }) });
-  assert.deepEqual(wordsOf(section(capped, 'review'), 'dv-count'), ['200+ open'],
-    'a queue at the most the route sends was counted as if it were whole');
-});
-
-test('an empty queue says nothing is waiting only when the whole queue was read', async () => {
-  const none = await boot({ queue: queueFixture((q) => { q.items = [item(1, 'closed')]; }) });
-  assert.deepEqual(wordsOf(section(none, 'review'), 'dv-words'), ['Nothing waiting for review']);
-  assert.equal(withClass(section(none, 'review'), 'dv-count').length, 0);
-
-  const partial = await boot({ queue: queueFixture((q) => { q.items = []; q.partial = true; }) });
-  assert.deepEqual(wordsOf(section(partial, 'review'), 'dv-words'), ['Review list not fully read'],
-    '"nothing waiting" was claimed over a queue nobody finished reading');
-
-  for (const bad of [{}, { items: 'none' }, { items: [null] }]) {
-    const dom = await boot({ queue: bad });
-    assert.equal(withClass(section(dom, 'review'), 'dv-words').length, 0, JSON.stringify(bad) + ': a claim was made over a list nobody could read');
-    assert.equal(retriesIn(section(dom, 'review')).length, 1, JSON.stringify(bad) + ': a list that cannot be read has no retry');
-  }
-});
-
 test('the doorways are links the browser can follow, to the panes that own them', async () => {
   const dom = await boot();
   const links = findAll(dom.doc.getElementById('content'), (n) => n.tagName === 'A' && n.getAttribute('class'));
   const target = (cls, text) => links.filter((n) => classesOf(n).includes(cls) && allText(n).startsWith(text)).map((n) => n.getAttribute('href'));
   assert.deepEqual(target('dv-link', 'Open run history'), ['run-history.html']);
-  assert.ok(target('dv-link', 'Review').every((h) => h === 'review.html'));
-  assert.ok(target('dv-link', 'See all').every((h) => h === 'review.html'));
   for (const link of links) assert.match(link.getAttribute('href'), /^[a-z0-9-]+\.html/, 'a doorway is not a relative page');
 });
 
@@ -648,7 +579,7 @@ test('a read that fails fails its own section only, and its retry asks for that 
 });
 
 test('when every read fails the page says so once, with one way to ask again', async () => {
-  const dom = await boot({ summary: boom('a'), runs: boom('b'), costs: boom('c'), queue: boom('d') });
+  const dom = await boot({ summary: boom('a'), runs: boom('b'), costs: boom('c') });
   assert.equal(dom.states[dom.states.length - 1], 'degraded');
   assert.match(allText(shownPanel(dom)), /This pane could not be read/);
   assert.equal(findAll(shownPanel(dom), (n) => n.tagName === 'BUTTON' && allText(n) === 'Try again').length, 1);
@@ -676,28 +607,26 @@ test('an older answer to a read that was asked again draws nothing', async () =>
 });
 
 test('a read that arrives for a page already read again draws nothing', async () => {
-  const dom = await boot({ runs: boom('down'), summary: boom('down'), costs: boom('down'), queue: boom('down') });
+  const dom = await boot({ runs: boom('down'), summary: boom('down'), costs: boom('down') });
   dom.held.add(ENDPOINTS.runs);
   dom.held.add(ENDPOINTS.summary);
   dom.held.add(ENDPOINTS.costs);
-  dom.held.add(ENDPOINTS.queue);
   const whole = findAll(shownPanel(dom), (n) => n.tagName === 'BUTTON' && allText(n) === 'Try again')[0];
   dom.answers[ENDPOINTS.runs] = runsFixture((r) => { r.summary.completed = 1; r.summary.runs = 2; r.runs = r.runs.slice(0, 2); });
   dom.answers[ENDPOINTS.summary] = summaryFixture();
   dom.answers[ENDPOINTS.costs] = costsFixture();
-  dom.answers[ENDPOINTS.queue] = queueFixture();
   whole.dispatchEvent({ type: 'click' });
   await settle();
   const firstLoad = dom.waiting.length;
-  assert.equal(firstLoad, 4);
+  assert.equal(firstLoad, 3);
 
   dom.answers[ENDPOINTS.runs] = runsFixture();
   whole.dispatchEvent({ type: 'click' });
   await settle();
-  assert.equal(dom.waiting.length, 8);
+  assert.equal(dom.waiting.length, 6);
 
-  await dom.release(4, 5, 6, 7);
-  await dom.release(0, 1, 2, 3);
+  await dom.release(3, 4, 5);
+  await dom.release(0, 1, 2);
   assert.deepEqual(wordsOf(section(dom, 'worked'), 'num'), ['4 / 5'], 'the first load drew over the second');
 });
 

@@ -40,7 +40,7 @@
  *     quietly opted out of the shared definition, not that the shared
  *     definition passes. What the ring actually measures against the pixels
  *     beside it is scripts/ops-focus-indicator.test.mjs's question on
- *     /ops/shell-v2.html and /ops/evaluations.html,
+ *     /ops/shell-v2.html,
  *     scripts/ops-settings-focus.test.mjs's on the settings dialog, and
  *     scripts/check-ops-contrast.mjs's across the shell's four preview
  *     states. A rule this census calls `inherits` has inherited a ring those
@@ -121,8 +121,6 @@ const EXPECTED = [
     offset: '1px', dark: '#00e5ff', light: '#0891b2' },
   { file: 'ops/assets/pane-alerts-v2.css', selector: '.sw:focus-visible',
     offset: '2px', dark: '#00e5ff', light: '#0891b2' },
-  { file: 'ops/assets/pane-evaluations-v2.css', selector: '.field-input:focus-visible',
-    offset: '-2px', dark: '#00e5ff', light: '#155e75' },
   { file: 'ops/assets/pane-schools-v2.css', selector: '.f-input:focus-visible',
     offset: '-2px', dark: '#00e5ff', light: '#155e75' },
   { file: 'ops/assets/pane-users-v2.css', selector: '.u-field:focus-within',
@@ -829,9 +827,9 @@ test('the counts are the ones this file claims to produce', () => {
     enumerated: counts.enumerated,
     pins: counts.pins
   }, {
-    colourRules: 11,
-    censusRows: 11,
-    inherits: 9,
+    colourRules: 10,
+    censusRows: 10,
+    inherits: 8,
     diverges: 2,
     unresolvable: 0,
     enumerated: 2,

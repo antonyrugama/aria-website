@@ -30,8 +30,8 @@
      - Anchors in any state but the drawn one below. A pane that has not
        loaded, or is empty or unreadable, has no anchors to find; the dialog
        test covers what the tour says then.
-     - Look up a user is judged after one lookup and Aria quality before any
-       form is submitted, which are the states the stub can put them in. */
+     - Look up a user is judged after one lookup, which is the state the stub
+       can put it in. */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';

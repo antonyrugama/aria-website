@@ -54,8 +54,6 @@ const TOUCHED = [
   TOOL,
   'ops/assets/operate.js',
   'ops/assets/pane-run-history-v2.js',
-  'ops/assets/pane-evaluations.js',
-  'ops/assets/pane-evaluations-v2.css',
   'ops/assets/settings.js',
   'ops/assets/shell-pane-v2.js',
   'ops/assets/aria.css'
@@ -113,7 +111,6 @@ const S = {
      Settings cost-category selects made it load-bearing because descendant
      option text is not a control's visible label. */
   historyScrollers: (j) => over(j, 'history', (r) => r.reduce((a, w) => a + w.undeclaredScrollers.length, 0)),
-  evalsHidden: (j) => over(j, 'evals', (r) => r.reduce((a, w) => a + w.hiddenPainted.length, 0)),
   settingsHidden: (j) => over(j, 'settings', (r) => r.reduce((a, w) => a + w.hiddenPainted.length, 0)),
   settingsLabels: (j) => over(j, 'settings', (r) => r.reduce((a, w) => a + w.mismatched.length, 0)),
   /* THE DOCUMENT AGAINST THE RECORD THAT PRODUCED IT. These three are not
@@ -140,7 +137,6 @@ const S = {
     return claimsInert && rows.some((r) => r.controlsDisabled < r.controls);
   },
   settingsUnreachable: (j) => over(j, 'settings', (r) => r.reduce((a, w) => a + w.unreachable.length, 0)),
-  evalsUnreachable: (j) => over(j, 'evals', (r) => r.reduce((a, w) => a + w.unreachable.length, 0)),
   jobsReverse: (j) => over(j, 'jobs', (r) => r.every((w) => w.reverseMatches === true)),
   /* The DETERMINISTIC observable of the terminal-sentinel exclusion: how
      many Shift+Tab presses the reverse walk makes. reverseMatches is NOT
@@ -153,7 +149,6 @@ const S = {
   settingsSkipLands: (j) => over(j, 'settings', (r) => r.every((w) => w.skip.afterSkip && w.skip.afterSkip.path === 'main#content')),
   settingsRerender: (j) => over(j, 'settings', (r) => r.every((w) => w.rerender.kept)),
   settingsReverse: (j) => over(j, 'settings', (r) => r.every((w) => w.reverseMatches === true)),
-  evalsReverse: (j) => over(j, 'evals', (r) => r.every((w) => w.reverseMatches === true)),
   /* B1: a scroller declared tabindex="-1" is NOT declared focusable -- that
      is the #10822 shape, focusable by script and not by Tab. */
   settingsUndeclared: (j) => over(j, 'settings', (r) => r.reduce((a, w) => a + w.undeclaredScrollers.length, 0)),
@@ -181,7 +176,7 @@ const S = {
    scope: which panes to walk, so one payload costs 35s and not 5 minutes. */
 const EXPERIMENTS = [
   { id: 'C0', kind: 'identity-control', expect: 'survive', file: TOOL, anchor: null, payload: null,
-    scope: 'settings,history,evals', signal: 'settingsSkipFirst',
+    scope: 'settings,history', signal: 'settingsSkipFirst',
     what: 'No edit, before the battery. Establishes every baseline.' },
 
   /* --- fixed filed findings: removing the fixes makes them return ----- */
@@ -197,17 +192,11 @@ const EXPERIMENTS = [
     payload: "          if ((wrap.getAttribute('data-scroll-label') || '') !== 'The runs') wrap.setAttribute('tabindex', '0');",
     what: 'The runs table loses its named focusable region. The audit must report an undeclared scroller again.' },
 
-  { id: 'M2', kind: 'mutation', expect: 'kill', scope: 'evals', signal: 'evalsHidden',
-    file: 'ops/assets/aria.css',
-    anchor: '[hidden] { display: none !important; }\n\n',
-    payload: '',
-    what: 'The shared hidden reset is removed. The evaluations fieldset is painted while hidden again, so the finding must return.' },
-
   { id: 'M3', kind: 'mutation', expect: 'kill', scope: 'settings', signal: 'settingsHidden',
     file: 'ops/assets/aria.css',
     anchor: '[hidden] { display: none !important; }\n\n',
     payload: '',
-    what: 'The same reset removal is scored on Settings. The hidden Load more button is painted again, so the finding must return.' },
+    what: 'The shared hidden reset is removed. The hidden Load more button is painted again, so the finding must return.' },
 
   /* --- the instrument's own rules -------------------------------------- */
   { id: 'M5', kind: 'mutation', expect: 'kill', scope: 'settings', signal: 'settingsLabels', file: TOOL,
@@ -230,20 +219,10 @@ const EXPERIMENTS = [
     payload: "        text: (el.textContent || '').replace(/\\\\s+/g, ' ').trim() }))",
     what: 'The OTHER half of M6: textContent is read again but only from controls. Settings now has cost-category selects, and a select\'s descendant option text is not the visible label named by aria-label, so this half must move the label signal.' },
 
-  { id: 'M7', kind: 'mutation', expect: 'kill', scope: 'evals', signal: 'evalsUnreachable',
-    edits: [
-      { file: 'ops/assets/aria.css', anchor: '[hidden] { display: none !important; }\n\n', payload: '' },
-      { file: TOOL,
-        anchor: "      .filter((el) => visible(el) && !window.__kbd.disabled(el)).map(describe),",
-        payload: "      .filter((el) => visible(el)).map(describe)," }
-    ],
-    what: 'With hidden reset removed, disabled controls are counted as reachability candidates again. The browser is right to skip them and the page gets the blame.' },
-
-  { id: 'M7b', kind: 'isolation-control', expect: 'survive', scope: 'evals', signal: 'evalsUnreachable',
-    file: 'ops/assets/aria.css',
-    anchor: '[hidden] { display: none !important; }\n\n',
-    payload: '',
-    what: 'M7 edit one, alone. Removing the hidden reset paints the Evaluations fieldset, but its controls remain disabled, so the fixed reachability rule does not blame the browser for skipping them. The tool edit in M7 is the variable that moves the signal.' },
+  { id: 'M7', kind: 'mutation', expect: 'kill', scope: 'settings', signal: 'settingsUnreachable', file: TOOL,
+    anchor: "      .filter((el) => visible(el) && !window.__kbd.disabled(el)).map(describe),",
+    payload: "      .filter((el) => visible(el)).map(describe),",
+    what: 'Disabled controls are counted as reachability candidates again. Settings draws cost-category buttons that are visible and disabled; the browser is right to skip them and the page gets the blame.' },
 
   { id: 'M8', kind: 'mutation', expect: 'kill', scope: 'settings', signal: 'settingsSkipFirst', file: TOOL,
     anchor: "async function resetFocus(url, viewport) {\n  await load(url, viewport);\n  await helpers();\n}",
@@ -328,17 +307,25 @@ const EXPERIMENTS = [
     payload: "      className: 'tbl-wrap',  tabindex: '0', role: 'region', 'aria-label': label",
     what: 'The same line M18 mutates, whitespace only, scored on the same signal: proves M18\'s kill came from the tabindex VALUE and not from touching that line.' },
 
-  { id: 'M20', kind: 'mutation', expect: 'kill', scope: 'evals', vp: 'desktop',
-    signal: 'evalsReverse', file: 'ops/assets/pane-evaluations.js',
-    anchor: "  shell.definePane('evals', render);",
-    payload: "  document.addEventListener('keydown', function (e) {\n    if (!e.shiftKey || e.key !== 'Tab') return;\n    var f = Array.prototype.slice.call(document.querySelectorAll('button, a[href], input, select, textarea, [tabindex]')).filter(function (el) { return el.tabIndex >= 0 && !el.disabled && el.offsetParent; });\n    var i = f.indexOf(document.activeElement);\n    if (i === 20 && f[0]) { e.preventDefault(); f[0].focus(); }\n  });\n  shell.definePane('evals', render);",
-    what: 'B3a. A reverse-order defect planted at the 21st focusable element, well past the 12-press window the retrace check used to stop at. Under that window this survived and the document still said "Shift+Tab is the exact inverse of Tab on 20 of 20 walks". Evals/desktop has 46 stops; the 11 presses covered the skip link, the ten rail items and the theme toggle, which are identical on all ten panes and none of them pane content. The count is over elements Tab can land on (visible, enabled, tabindex >= 0): counted over the raw selector, the 21st match was `<main tabindex="-1">` behind the closed avatar menu, so the planted handler never fired and the row scored a survive for a reason that had nothing to do with the instrument.' },
+  { id: 'M20', kind: 'mutation', expect: 'kill', scope: 'settings', vp: 'desktop',
+    signal: 'settingsReverse', file: 'ops/assets/settings.js',
+    anchor: "  S.definePane('settings', function (content) {",
+    payload: "  document.addEventListener('keydown', function (e) {\n    if (!e.shiftKey || e.key !== 'Tab') return;\n    var f = Array.prototype.slice.call(document.querySelectorAll('button, a[href], input, select, textarea, [tabindex]')).filter(function (el) { return el.tabIndex >= 0 && !el.disabled && el.offsetParent; });\n    var i = f.indexOf(document.activeElement);\n    if (i === 20 && f[0]) { e.preventDefault(); f[0].focus(); }\n  });\n  S.definePane('settings', function (content) {",
+    what: 'B3a. A reverse-order defect planted at the 21st focusable element, well past the 12-press window the retrace check used to stop at. Under that window this survived and the document still said "Shift+Tab is the exact inverse of Tab on 20 of 20 walks": the presses it made covered the skip link, the rail and the theme toggle, which are the same on every pane, and none of the pane content. The count is over elements Tab can land on (visible, enabled, tabindex >= 0): counted over the raw selector, the 21st match can be an element Tab never lands on, so the planted handler never fires and the row scores a survive for a reason that has nothing to do with the instrument.' },
 
-  { id: 'M20b', kind: 'mutation', expect: 'kill', scope: 'evals', vp: 'desktop',
-    signal: 'evalsReverse', file: TOOL,
-    anchor: "    const fwdLeg = await stepStops(fwd, () => key('Tab'));",
-    payload: "    const fwdLanded = [];\n    for (let i = 0; i < fwd; i++) { await key('Tab'); fwdLanded.push((await active()).key); }\n    const fwdLeg = { landed: fwdLanded, presses: fwd };",
-    what: 'The retrace\'s forward leg reverts to one press per stop. A composite input eats several presses without moving activeElement -- that is what pressesConsumed counts in the forward walk -- so the leg lands short and the comparison goes out of step. It landed THIRTEEN stops short on evals/desktop. Both legs step through stepStops now, so a mismatch means the ORDER disagreed and not the press accounting. The payload REBUILDS the binding it replaces: the first attempt deleted `fwdLeg` and the tool died on `fwdLeg.presses` three lines later, which the battery scored INVALID rather than as a kill -- a crash is not evidence that the assertion works, it is evidence that the payload does not compile.' },
+  { id: 'M20b', kind: 'mutation', expect: 'kill', scope: 'settings', vp: 'desktop',
+    signal: 'settingsReverse',
+    edits: [
+      { file: 'ops/assets/settings.js', anchor: "  S.definePane('settings', function (content) {", payload: "  S.definePane('settings', function (content) {\n    var planted = document.createElement('input');\n    planted.type = 'datetime-local';\n    planted.setAttribute('aria-label', 'Planted date and time');\n    content.appendChild(planted);" },
+      { file: TOOL, anchor: "    const fwdLeg = await stepStops(fwd, () => key('Tab'));", payload: "    const fwdLanded = [];\n    for (let i = 0; i < fwd; i++) { await key('Tab'); fwdLanded.push((await active()).key); }\n    const fwdLeg = { landed: fwdLanded, presses: fwd };" }
+    ],
+    what: 'The retrace\'s forward leg reverts to one press per stop. A composite input eats several presses without moving activeElement -- that is what pressesConsumed counts in the forward walk -- so the leg lands short and the comparison goes out of step. No pane ships a composite input today, so edit one plants a datetime-local at the top of Settings; M20c is that edit alone. Both legs step through stepStops now, so a mismatch means the ORDER disagreed and not the press accounting. The payload REBUILDS the binding it replaces: the first attempt deleted `fwdLeg` and the tool died on `fwdLeg.presses` three lines later, which the battery scored INVALID rather than as a kill -- a crash is not evidence that the assertion works, it is evidence that the payload does not compile.' },
+
+  { id: 'M20c', kind: 'isolation-control', expect: 'survive', scope: 'settings', vp: 'desktop',
+    signal: 'settingsReverse', file: 'ops/assets/settings.js',
+    anchor: "  S.definePane('settings', function (content) {",
+    payload: "  S.definePane('settings', function (content) {\n    var planted = document.createElement('input');\n    planted.type = 'datetime-local';\n    planted.setAttribute('aria-label', 'Planted date and time');\n    content.appendChild(planted);",
+    what: 'M20b edit one, alone. The planted composite input is walked correctly in both directions, so the retrace still matches. The press-accounting revert in M20b is the only variable.' },
 
   { id: 'M21', kind: 'mutation', expect: 'kill', scope: '*', vp: '*', signal: '__exit',
     file: 'ops/assets/shell-pane-v2.js',
@@ -384,25 +371,21 @@ const EXPERIMENTS = [
     anchor: "      className: 'tbl-wrap', tabindex: '0', role: 'region', 'aria-label': label", payload: "      className: 'tbl-wrap', tabindex: '-1', role: 'region', 'aria-label': label",
     what: 'M26 edit ONE, alone: three containers out of the tab order and the fixed generator. No sentinel appears, because the unreached branch says so in words. The variable in M26 is the reverted clause and nothing else.' },
 
-  { id: 'M27', kind: 'mutation', expect: 'kill', scope: 'evals', vp: 'desktop',
+  { id: 'M27', kind: 'mutation', expect: 'kill', scope: 'users', vp: 'desktop',
     signal: 'docDisabledContradiction',
     edits: [
       { file: 'ops/assets/aria.css', anchor: '[hidden] { display: none !important; }\n\n', payload: '' },
-      { file: 'ops/assets/pane-evaluations.js', anchor: "      control.disabled = !production;", payload: "      control.disabled = false;" },
       { file: TOOL, anchor: "      x.controls\n        ? (x.controlsDisabled === x.controls\n          ? `\\nAll ${x.controls} controls inside are \\`disabled\\`, so a keyboard operator can see ` +\n            `${x.controls} form controls they can neither reach nor operate, with no visible ` +\n            'indication of why.'\n          : (x.controlsDisabled === 0\n            ? `\\nNone of the ${x.controls} controls inside is \\`disabled\\`: they are fully operable ` +\n              'form controls inside an element the code believes is not there.'\n            : `\\n${x.controlsDisabled} of the ${x.controls} controls inside are \\`disabled\\`; the ` +\n              `other ${x.controls - x.controlsDisabled} are fully operable inside an element the ` +\n              'code believes is not there.'))", payload: "      x.controls\n        ? `\\n${x.controlsDisabled} of the ${x.controls} controls inside are \\`disabled\\`, so a ` +\n          `keyboard operator can see ${x.controls} labelled fields they can neither reach nor ` +\n          'operate, with no visible indication of why.'" }
     ],
-    what: 'Round two, first blocking finding, consequence half. The hidden reset is removed to recreate the painted-fieldset premise; with the controls enabled, the reverted sentence claims visible fields cannot be operated even though the record says they can. The anchor is the deletion site inside updateSourceFields(), original gating untouched.' },
+    what: 'Round two, first blocking finding, consequence half. The hidden reset is removed, so the lookup filters on Users are painted while hidden. Their three controls are enabled, and the reverted sentence claims visible fields cannot be operated even though the record says they can.' },
 
-  { id: 'M27b', kind: 'isolation-control', expect: 'survive', scope: 'evals', vp: 'desktop',
-    signal: 'docDisabledContradiction',
-    edits: [
-      { file: 'ops/assets/aria.css', anchor: '[hidden] { display: none !important; }\n\n', payload: '' },
-      { file: 'ops/assets/pane-evaluations.js', anchor: "      control.disabled = !production;", payload: "      control.disabled = false;" }
-    ],
-    what: 'M27 edits one and two, alone. The fieldset is painted and its controls are enabled, but the fixed generator says that directly instead of claiming they are unreachable. The generator revert in M27 is the only variable.' },
+  { id: 'M27b', kind: 'isolation-control', expect: 'survive', scope: 'users', vp: 'desktop',
+    signal: 'docDisabledContradiction', file: 'ops/assets/aria.css',
+    anchor: '[hidden] { display: none !important; }\n\n', payload: '',
+    what: 'M27 edit one, alone. The filters are painted and their controls are enabled, but the fixed generator says that directly instead of claiming they are unreachable. The generator revert in M27 is the only variable.' },
 
   { id: 'C1', kind: 'identity-control', expect: 'survive', file: TOOL, anchor: null, payload: null,
-    scope: 'settings,history,evals', signal: 'settingsSkipFirst',
+    scope: 'settings,history', signal: 'settingsSkipFirst',
     what: 'No edit, after every mutation. A moved signal here means the tree was left contaminated.' }
 ];
 
@@ -489,8 +472,7 @@ const withDoc = (j) => {
 function runWalk(scope, vp) {
   /* THE FILE FROM THE LAST RUN IS NOT THIS RUN'S RESULT. A crashed walk left
      the previous experiment's JSON on disk and the catch below read it, so
-     M8 was scored against a walk of a different pane at a different width --
-     evals rows answering a question about settings. A stale artefact and a
+     M8 was scored against a walk of a different pane at a different width. A stale artefact and a
      fresh one are the same bytes until you delete the stale one. */
   try { fs.unlinkSync(OUTJSON); } catch { /* absent is the goal */ }
   try { fs.unlinkSync(DOCPATH); } catch { /* absent is the goal */ }

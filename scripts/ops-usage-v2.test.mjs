@@ -2647,8 +2647,8 @@ test('the page loads the v2 system and not the v1 one', () => {
  *   - Print and forced-colours. `@media print` and
  *     `(forced-colors: active)` rules are never entered.
  *   - Panes other than this one. The sweep is over `pane-usage.js`.
- *     `scripts/ops-painted-classes.test.mjs` covers releases and evaluations
- *     the same way.
+ *     `scripts/ops-painted-classes.test.mjs` covers releases the
+ *     same way.
  */
 
 /* The properties the loaded sheets declare are read out of the BROWSER's own

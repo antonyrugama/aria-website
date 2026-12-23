@@ -68,8 +68,8 @@
    a log line, so they are set in the monospace face with figures that line up
    in a column. The shared sheets carry `.mono` only as `.pill .mono`
    (aria.css:549) and the bare rule lives in the v1 `ops.css`, which no v2 pane
-   loads — so this pane declares its own, the same way Evaluations and Releases
-   declare theirs. */
+   loads — so this pane declares its own, the same way Releases declares
+   its own. */
 .job-id { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .job-row-highlight {
   background: color-mix(in srgb, var(--cyan) 10%, transparent);

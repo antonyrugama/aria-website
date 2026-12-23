@@ -39,10 +39,9 @@
 
 .dv-row { display: grid; gap: 16px; align-items: stretch; }
 .dv-row-top { grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr); }
-.dv-row-bottom { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
 .dv-row > .card { min-width: 0; }
 
-.dv-hero, .dv-activity, .dv-byjob, .dv-review { padding: 24px 26px; }
+.dv-hero, .dv-activity, .dv-byjob { padding: 24px 26px; }
 
 .dv-title {
   font-size: 17px; font-weight: 560; letter-spacing: -.01em; color: var(--ink);
@@ -172,28 +171,6 @@
 }
 .dv-link .ico { width: 16px; height: 16px; }
 .dv-link:hover { text-decoration: underline; text-underline-offset: 3px; }
-.dv-link.is-row { margin-top: 0; color: var(--violet-ink); white-space: nowrap; }
-
-/* -------------------------------------------------------- human review */
-
-.dv-review .dv-head { align-items: center; }
-.dv-spark { display: inline-grid; place-items: center; margin-right: 10px; color: var(--violet-ink); vertical-align: middle; }
-.dv-spark .ico { width: 22px; height: 22px; }
-.dv-count { margin-left: auto; font-size: 14px; color: var(--ink-2); }
-
-.dv-reviews { margin-top: 12px; }
-.dv-item {
-  display: flex; align-items: center; gap: 16px;
-  min-height: 62px; padding: 10px 0;
-  border-top: 1px solid var(--line);
-}
-.dv-review-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.dv-review-name {
-  font-size: 16px; line-height: 1.3; color: var(--ink);
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-  overflow-wrap: anywhere;
-}
-.dv-review-meta { font-size: 14px; color: var(--ink-3); }
 
 /* ------------------------------------------------------------ failure */
 
@@ -213,8 +190,8 @@
   .sub-date { font-weight: 520; color: var(--ink); }
   .sub-updated { margin-top: 2px; }
 
-  .dv-row-top, .dv-row-bottom { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .dv-hero, .dv-activity, .dv-byjob, .dv-review { padding: 18px 18px 20px; }
+  .dv-row-top { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .dv-hero, .dv-activity, .dv-byjob { padding: 18px 18px 20px; }
 
   .dv-hero-main { grid-template-columns: minmax(0, 1fr); }
   .dv-worked { padding-right: 0; }
@@ -239,9 +216,6 @@
   .dv-half.is-cost .dv-big { font-size: 36px; }
   .dv-half:only-child { grid-column: 1 / -1; }
   .dv-included { margin-top: 12px; }
-
-  .dv-review-name { font-size: 17px; }
-  .dv-item { min-height: 64px; gap: 12px; }
 }
 
 @media (max-width: 380px) {
@@ -249,7 +223,7 @@
   .dv-activity { grid-template-columns: minmax(0, 1fr); }
   .dv-half.is-cost { margin-top: 16px; padding-top: 16px; padding-left: 0; border-left: 0; border-top: 1px solid var(--violet); }
   .dv-stat-num { font-size: 30px; }
-  .dv-hero, .dv-activity, .dv-byjob, .dv-review { padding: 16px 14px 18px; }
+  .dv-hero, .dv-activity, .dv-byjob { padding: 16px 14px 18px; }
   .dv-bars { column-gap: 2px; }
   .dv-table .dv-n { width: 24%; }
 }

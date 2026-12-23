@@ -59,9 +59,7 @@
                 fires ops:filters. Where the control is drawn is the pane's
                 business; whether a deep link or a hand-off from another pane
                 keeps its App selection is not.
-     heading    the title drawn in the top bar, where it is not the label. The
-                three Aria AI pages share one title and are told apart by the
-                row of tabs under it, which wears the labels
+     heading    the title drawn in the top bar, where it is not the label
      headIcon   an icon drawn beside that title
 
      A pane that has been built declares only the filters its own reads can act
@@ -243,18 +241,6 @@
          controls reaches the reads that answer it, so there is no control and
          no note about one. */
       wave: 'W3', scope: false, range: false, env: false
-    },
-    review: {
-      file: 'review.html', icon: 'person', label: 'Human review', group: 'How we are doing',
-      destination: 'ai', heading: 'Aria AI', headIcon: 'spark', plainHead: true,
-      question: 'Which answers need a person to rate them or settle a disagreement?',
-      wave: 'W3', scope: false, range: false, env: false, roles: ['owner', 'operator', 'viewer']
-    },
-    evals: {
-      file: 'evaluations.html', icon: 'eval', label: 'More', group: 'How we are doing',
-      destination: 'ai', heading: 'Aria AI', headIcon: 'spark',
-      question: 'Where do I run scenarios, and check datasets and evidence?',
-      wave: 'W3', scope: false, range: false, env: false, roles: ['owner', 'operator', 'viewer']
     },
     releases: {
       file: 'releases.html', icon: 'release', label: 'App releases', group: 'Apps and people',
