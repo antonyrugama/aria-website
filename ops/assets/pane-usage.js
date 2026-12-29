@@ -685,6 +685,9 @@
 
     body.appendChild(h('div', { className: 'kpi-val num', text: metricValue(metric) }));
 
+    var note = metric.label === 'Active people' && S.likelyRobotsNote(metric.value, lead);
+    if (note) body.appendChild(note);
+
     var meta = h('div', { className: 'kpi-meta' }, [
       h('span', { className: 'pill', text: lead.label })
     ]);
@@ -837,7 +840,8 @@
           className: 'u-vs-val num' + (leadReason ? ' is-absent' : ''),
           text: leadReason ? NOT_REPORTED : metricValue(lead)
         }),
-        h('div', { className: 'u-vs-cap', text: leadReason ? sentence(leadReason) : lead.label })
+        h('div', { className: 'u-vs-cap', text: leadReason ? sentence(leadReason) : lead.label }),
+        !leadReason && lead.label === 'Active people' && S.likelyRobotsNote(lead.value, app)
       ]));
     }
 

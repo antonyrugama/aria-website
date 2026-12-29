@@ -324,6 +324,8 @@
       }
 
       main.appendChild(h('p', { className: 'big num', text: fmt.int(active) }));
+      var note = S.likelyRobotsNote(active, people.platform);
+      if (note) main.appendChild(note);
       main.appendChild(S.delta(active, num(people.platform && people.platform.previousActive), people.comparison));
       var span = dayRange(people.window && people.window.start, people.window && people.window.endExclusive);
       var days = num(people.window && people.window.days);
@@ -340,7 +342,8 @@
         apps.forEach(function (app) {
           split.appendChild(h('div', { className: 'split-item' }, [
             h('span', { className: 'split-label', text: textOf(app.label) || textOf(app.app) || 'App' }),
-            h('span', { className: 'split-value num', text: fmt.int(app.active) })
+            h('span', { className: 'split-value num', text: fmt.int(app.active) }),
+            S.likelyRobotsNote(app.active, app)
           ]));
         });
         node.appendChild(split);

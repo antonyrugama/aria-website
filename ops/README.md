@@ -637,6 +637,7 @@ and none of `ops.css`, `shell.js` or `icons.js`. `data-pane` rather than v1's
 | `dates` | how a day is written: `parse`, `monthDay`, `dayRange`, `headDate`, `updatedAt`, and `DAY` in milliseconds |
 | `trendChart(opts)` | the line chart Today and Growth share: a lead series on a labelled scale, further series on the same scale, the week before as a dashed ghost, and a "Week high" mark only when the lead's whole week earns it |
 | `delta(active, before, comparison)` | the change in people against the window before, as a difference and never a rate |
+| `likelyRobotsNote(total, reading)` | the count without likely robots when it differs from the total |
 | `tip(id, text)` | an info icon that carries what a figure counts, shown on hover and focus, put away with Escape |
 | `usageWindow` | what a `/api/ops/usage` window covers, for every pane that prints figures from it: `span`, `noStoredDays` (nothing aggregated, so a stored-day figure of zero is not a measured zero), `storedDayGap`, and `partial` (some of the window covered, not all of it) |
 | `sections(opts)` | a page of independent reads that degrade one section at a time: per-read generations (the newest ask of a read wins), a Try again that re-reads only that read, and focus and speech for what comes back |
@@ -3054,12 +3055,12 @@ lines short — which is why none of them are typed any more.
 ```claims id=source-anchors
 scripts/check-ops-contrast.mjs "NOT COVERED, on purpose — this is the list of exclusions decided, not an" = line 2598
 scripts/check-ops-shell-v2.mjs "What it does NOT measure: an ink that resolves to a real colour but is too" = line 585
-ops/assets/pane-usage.js "`features.coverageNote` carries two facts" = line 1044
+ops/assets/pane-usage.js "`features.coverageNote` carries two facts" = line 1048
 ops/assets/pane-registry.js "Custom is deliberately not offered, for the same reason as Cloud costs" = line 263
 ops/assets/pane-releases.js "The chip carries the share and nothing else" = line 179
 ops/assets/pane-releases-v2.css "The chip holds the share and nothing else" = line 208
 ops/assets/pane-users.js "Health data has no reveal control at all, and no row. Not a disabled" = line 21
-ops/assets/shell-pane-v2.js "Ported from the v1 panes rather than reached for" = line 134
+ops/assets/shell-pane-v2.js "Ported from the v1 panes rather than reached for" = line 135
 ops/assets/aria.css ".btn-primary:hover { filter: brightness(1.07);" = line 660
 ```
 
