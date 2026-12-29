@@ -332,6 +332,26 @@ const tiles = (dom) => withClass(section(dom, 'momentum'), 'g-mom').map((t) => (
   change: wordsOf(t, 'delta')[0],
 }));
 
+test('Growth shows counts without likely robots only when supplied and different', async () => {
+  const baseline = await boot();
+  const notes = (dom) => ['people', 'momentum'].flatMap((id) => wordsOf(section(dom, id), 'hp-note'));
+  assert.deepEqual(notes(baseline), []);
+
+  for (const equal of [false, true]) {
+    const dom = await boot({
+      summary: summaryFixture(({ people }) => {
+        people.platform.withoutLikelyRobots = equal ? people.platform.active : 0;
+      }),
+      growth: growthFixture(({ newAccounts, payingSubscribers }) => {
+        newAccounts.current.withoutLikelyRobots = equal ? newAccounts.current.count : 8;
+        payingSubscribers.current.withoutLikelyRobots = 1;
+      }),
+    });
+    assert.deepEqual(notes(dom), equal ? [] : ['0 without likely robots', '8 without likely robots']);
+    assert.deepEqual(tiles(dom), tiles(baseline));
+  }
+});
+
 test('Momentum is new accounts and paying subscribers, each against the week before, drawn as the route sent them', async () => {
   const dom = await boot();
   assert.deepEqual(wordsOf(section(dom, 'momentum'), 'g-title'), ['Momentum']);

@@ -189,6 +189,8 @@
 
   .hp-split { margin: 16px 0 0; padding-top: 14px; }
   .split-item { flex-direction: row; align-items: baseline; gap: 12px; }
+  .split-item:has(.hp-note) { flex-wrap: wrap; row-gap: 0; }
+  .split-item .hp-note { flex-basis: 100%; }
   .split-item + .split-item { padding-left: 20px; }
   .split-value { font-size: 22px; }
 

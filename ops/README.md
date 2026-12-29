@@ -3054,7 +3054,7 @@ lines short — which is why none of them are typed any more.
 ```claims id=source-anchors
 scripts/check-ops-contrast.mjs "NOT COVERED, on purpose — this is the list of exclusions decided, not an" = line 2598
 scripts/check-ops-shell-v2.mjs "What it does NOT measure: an ink that resolves to a real colour but is too" = line 585
-ops/assets/pane-usage.js "`features.coverageNote` carries two facts" = line 1044
+ops/assets/pane-usage.js "`features.coverageNote` carries two facts" = line 1048
 ops/assets/pane-registry.js "Custom is deliberately not offered, for the same reason as Cloud costs" = line 263
 ops/assets/pane-releases.js "The chip carries the share and nothing else" = line 179
 ops/assets/pane-releases-v2.css "The chip holds the share and nothing else" = line 208

@@ -1079,6 +1079,12 @@
     return name;
   }
 
+  function likelyRobotsNote(total, reading) {
+    var count = reading && reading.withoutLikelyRobots;
+    if (!isNum(total) || !isNum(count) || count === total) return null;
+    return h('span', { className: 'hp-note', text: int(count) + ' without likely robots' });
+  }
+
   /* The change against the window before, as a difference in people. Never a
      rate: a share over a group this small moves several points on one person,
      and the reporting floor withholds exactly that. An absent comparison is
@@ -1700,6 +1706,7 @@
     dates: dates,
     trendChart: trendChart,
     delta: delta,
+    likelyRobotsNote: likelyRobotsNote,
     tip: tip,
     usageWindow: usageWindow,
     sections: sections

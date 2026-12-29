@@ -374,6 +374,8 @@
       }
       node.appendChild(h('p', { className: 'big num', text: fmt.int(active) }));
       node.appendChild(S.delta(active, num(people.platform.previousActive), people.comparison));
+      var note = S.likelyRobotsNote(active, people.platform);
+      if (note) node.appendChild(note);
     }
 
     /* ----------------------------------------------------- momentum */
@@ -381,7 +383,7 @@
     /* One tile: what is counted, the span it is counted over, the count, and
        the change against the week before. A count the route did not send is no
        tile, and a week before it did not send is "No comparison yet". */
-    function momentumTile(name, span, now, before) {
+    function momentumTile(name, span, now, before, reading) {
       var count = num(now);
       if (count === null) return null;
       return h('div', { className: 'g-mom' }, [
@@ -390,6 +392,7 @@
           h('span', { className: 'g-mom-span', text: span })
         ]),
         h('p', { className: 'big num g-mom-num', text: fmt.int(count) }),
+        S.likelyRobotsNote(count, reading),
         S.delta(count, num(before), { days: WEEK })
       ]);
     }
@@ -401,7 +404,7 @@
       var tiles = [
         accounts && momentumTile('New accounts', '7 days',
           accounts.current && accounts.current.count,
-          accounts.previous && accounts.previous.count),
+          accounts.previous && accounts.previous.count, accounts.current),
         paying && momentumTile('Paying', 'Now',
           paying.current && paying.current.count,
           paying.previous && paying.previous.count)
@@ -521,14 +524,16 @@
     }
 
     function appRow(app, noStored) {
-      var people = plain(metric(app, 'Active people'), 'person', 'people');
+      var active = metric(app, 'Active people');
+      var note = S.likelyRobotsNote(active, app);
+      var people = plain(active, 'person', 'people');
       var sessions = plain(sessionsOf(app, noStored), 'session', 'sessions');
       var reporting = num(app.coverageBasisPoints);
       return h('div', { className: 'g-app' }, [
         h('span', { className: 'g-tile', 'aria-hidden': 'true', text: labelOf(app).charAt(0).toUpperCase() }),
         h('span', { className: 'g-app-name', text: labelOf(app) }),
         h('span', { className: 'g-figs' }, [
-          h('span', { className: 'g-fig num', text: people || 'People not reported' }),
+          h('span', { className: 'g-fig num', text: people || 'People not reported' }, note ? [h('br'), note] : []),
           h('span', { className: 'g-fig num', text: sessions || 'Sessions not reported' }),
           h('span', { className: 'g-fig num', text: reporting === null
             ? 'Reporting unknown' : Math.round(reporting / 100) + '% reporting' })
