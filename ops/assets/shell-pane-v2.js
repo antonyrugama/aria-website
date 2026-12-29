@@ -57,6 +57,7 @@
                              dashed ghost, a week high only when it is earned
      delta(active, before, comparison)
                              the change in people against the window before
+     likelyRobotsNote(total, reading)  the count without likely robots when it differs
      tip(id, text)           an info icon that carries what a figure counts
      usageWindow             what a usage answer's window covers: span,
                              noStoredDays, storedDayGap, partial
