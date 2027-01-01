@@ -349,7 +349,7 @@
         <li>Progress photo check-ins you choose to save, where available: front, side, and back photos, with the date, weight, and body measurements saved with them. See <a href="#progress-photos">Progress Photo Check-Ins</a> below.</li>
         <li>Subjective wellbeing and meal-response inputs you choose to log, such as energy, stomach comfort, hunger, and how you felt after eating.</li>
         <li>Workout routes, location-derived training conditions, track-measurement context, and other location information when you use features that request location access.</li>
-        <li>Manually entered metabolic or glucose-related values if you choose to enter them. The current Android release configuration does not request Health Connect blood-glucose permission.</li>
+        <li>Manually entered metabolic or glucose-related values if you choose to enter them. On iPhone, where metabolic analysis is available and you turn it on, we also read glucose readings from Apple Health if you allow access there. The current Android release configuration does not request Health Connect blood-glucose permission.</li>
     </ul>
 
     <h3 id="progress-photos">Fotos de progreso / Progress Photo Check-Ins</h3>
@@ -516,6 +516,7 @@
         <li>Expo push notification services, email, authentication, support, analytics, security, and monitoring providers.</li>
         <li>Apple, Google, App Store, and Google Play services for sign-in, subscriptions, purchase validation, app distribution, and platform compliance.</li>
         <li>Strava, Apple Health, Android Health Connect, or other integrations only when you enable those integrations or grant permission.</li>
+        <li>ROOK, only when you connect a supported wearable account. ROOK receives data from that account and passes it to us.</li>
     </ul>
     <p>PostHog is a planned processor for <a href="#optional-product-analytics">optional product analytics</a>, <strong>not yet enabled</strong>. It is not a current recipient of product-usage data.</p>
     <h3>Community Feed And Conversation Participants</h3>
